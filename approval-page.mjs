@@ -140,8 +140,26 @@ async function approvalPage(command) {
     return page;
   }
 
+  function enableApprovalScroll(loader) {
+    if (loader.clientHeight < 2 || loader.scrollHeight < 2 || !loader.style) return;
+    const { style } = loader;
+    const previous = ['min-height', 'max-height', 'overflow-y']
+      .map(property => [property, style.getPropertyValue(property), style.getPropertyPriority(property)]);
+    const height = Math.min(360, Math.floor(loader.clientHeight * .8));
+    style.setProperty('min-height', '0', 'important');
+    style.setProperty('max-height', height + 'px', 'important');
+    style.setProperty('overflow-y', 'auto', 'important');
+    return () => {
+      for (const [property, value, priority] of previous) {
+        if (value) style.setProperty(property, value, priority);
+        else style.removeProperty(property);
+      }
+    };
+  }
+
   async function readNextPage(getLoader, read, milliseconds) {
     let loader;
+    let restoreScroll;
     let scrolled = false;
     let signalAfter;
     const onScroll = () => { scrolled = true; };
@@ -151,13 +169,23 @@ async function approvalPage(command) {
         if (result) return result;
         const current = getLoader();
         if (!visible(current)) return null;
-        const bottom = current.scrollHeight - current.clientHeight;
         if (current !== loader) {
           loader?.removeEventListener?.('scroll', onScroll);
+          restoreScroll?.();
           loader = current;
+          restoreScroll = null;
           scrolled = false;
-          signalAfter = Date.now() + 1200;
+          signalAfter = undefined;
           loader.addEventListener?.('scroll', onScroll);
+        }
+        if (loader.scrollHeight <= loader.clientHeight && !restoreScroll) {
+          // The official loader ignores scroll events at zero when its first page fits.
+          restoreScroll = enableApprovalScroll(loader);
+        }
+        const bottom = loader.scrollHeight - loader.clientHeight;
+        if (bottom <= 0) return null;
+        if (signalAfter === undefined) {
+          signalAfter = Date.now() + 1200;
           loader.scrollTop = loader.scrollHeight;
         } else if (!scrolled && Date.now() >= signalAfter && loader.scrollTop >= bottom - 1) {
           scrolled = true;
@@ -167,6 +195,7 @@ async function approvalPage(command) {
       }, milliseconds);
     } finally {
       loader?.removeEventListener?.('scroll', onScroll);
+      restoreScroll?.();
     }
   }
 
@@ -331,9 +360,7 @@ async function approvalPage(command) {
         return rows.length > previous || matchesCount(counts, rows) || reachedFooter(listLoader()) ? rows : null;
       };
       const remaining = Math.min(3000, deadline - Date.now());
-      const more = visible(loader) && loader.scrollHeight > loader.clientHeight
-        ? await readNextPage(listLoader, readProgress, remaining)
-        : await waitFor(readProgress, remaining);
+      const more = await readNextPage(listLoader, readProgress, remaining);
       if (!more) break;
       items = more;
     }

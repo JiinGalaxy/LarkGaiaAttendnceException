@@ -5,7 +5,7 @@ import * as approvals from '../approval-page.mjs';
 const { prepareApprovalBatch, readApprovalQueue } = approvals;
 
 function fixture({ empty = false, counted = true, boxes = true, otherSelected = false,
-  paginated = false, footer = false, initialRoute = '#/work', formCount, leaveFields = [] } = {}) {
+  paginated = false, footer = false, initialRoute = '#/work', formCount, compactPaginated = false, leaveFields = [] } = {}) {
   let route = initialRoute;
   let time = 0;
   let selectedTab = 'approved';
@@ -42,7 +42,19 @@ function fixture({ empty = false, counted = true, boxes = true, otherSelected = 
     get children() { return footer && pageCount === 2 ? [node('No more data')] : []; },
     set scrollTop(value) { if (value === 200) pageCount = 2; },
   };
-  const compactLoader = { ...node(), scrollHeight: 300, clientHeight: 300, children: [] };
+  const compactStyles = new Map([['max-height', ['500px', '']]]);
+  const compactLoader = { ...node(), scrollHeight: 300, children: [], scrollTop: 0,
+    get clientHeight() { return compactStyles.get('overflow-y')?.[0] === 'auto' ? 240 : 300; },
+    style: {
+      getPropertyValue: name => compactStyles.get(name)?.[0] ?? '',
+      getPropertyPriority: name => compactStyles.get(name)?.[1] ?? '',
+      setProperty: (name, value, priority) => compactStyles.set(name, [value, priority]),
+      removeProperty: name => compactStyles.delete(name),
+    },
+    dispatchEvent(event) {
+      if (compactPaginated && event.type === 'scroll' && this.clientHeight < this.scrollHeight && this.scrollTop > 0) pageCount = 2;
+    },
+  };
   const page = node('', {
     querySelector(selector) {
       if (selector.includes('empty')) return empty ? node('No Request for your approval') : null;
@@ -55,7 +67,8 @@ function fixture({ empty = false, counted = true, boxes = true, otherSelected = 
       if (selectedTab === 'approved') throw new Error('Approved cards must not be read');
       if (selector === '.form-total-count') {
         if (!formCount || time < (formCount.delay ?? 0)) return [];
-        const { total, loaded } = formCount;
+        const { total } = formCount;
+        const loaded = compactPaginated ? pageCount : formCount.loaded;
         return [node(`Total ${total} forms, have been loaded\n ${loaded}\n forms`, {
           querySelectorAll: key => key === '.form-total-loaded' ? [node(String(loaded))] : [],
         })];
@@ -74,10 +87,11 @@ function fixture({ empty = false, counted = true, boxes = true, otherSelected = 
     location: { origin: 'https://feishu30.gaiaworkforce.com', pathname: '/',
       get hash() { return route; }, set hash(value) { route = value; } },
     Date: class extends Date { static now() { return time; } },
+    Event,
     setTimeout(callback, delay) { time += delay; queueMicrotask(callback); },
   });
   const isolated = func => vm.runInContext(`(${func.toString()})`, ctx);
-  return { read: () => isolated(readApprovalQueue)(), prepare: params => isolated(prepareApprovalBatch)(params),
+  return { compactStyles, read: () => isolated(readApprovalQueue)(), prepare: params => isolated(prepareApprovalBatch)(params),
     submit: params => {
       assert.equal(typeof approvals.submitApprovalBatch, 'function');
       return isolated(approvals.submitApprovalBatch)({ ...params, submit: true });
@@ -148,6 +162,16 @@ test('reads the official total for a non-scrolling singleton even when the summa
   assert.equal(queue.items.length, 1);
   assert.equal(queue.total, 1);
   assert.equal(queue.complete, true);
+});
+
+test('loads the remaining pending cards when the first page fits without a scrollbar', async () => {
+  const page = fixture({ counted: false, formCount: { total: 2 }, compactPaginated: true });
+  const queue = await page.read();
+  assert.equal(queue.complete, true);
+  assert.equal(queue.total, 2);
+  assert.deepEqual(Array.from(queue.items, item => item.applicant), ['王测试', '李测试']);
+  assert.deepEqual([...page.compactStyles], [['max-height', ['500px', '']]]);
+  assert.equal(page.finalClicks, 0);
 });
 
 test('keeps controls unverified when the official total or loaded count differs from visible cards', async () => {

@@ -184,6 +184,30 @@ test('shows a plain empty state only for a confirmed empty pending list', async 
   assert.equal(notice.dataset.tone, 'warning');
 });
 
+test('shows all three API pages in one pending table and selects all records at once', async t => {
+  const formType = 'PROCESSLEAVEFORM';
+  const tasks = Array.from({ length: 25 }, (_, index) => ({
+    formType, localizedTitle: 'Leave request Form', LeaveName: '调休假 Transfer Leave',
+    EmpName: '测试申请人 ' + (index + 1), ProcessId: 'process-' + index, WorkItemId: 'work-' + index,
+    StartDate: '2026-12-11', EndDate: '2026-12-11', StartTime: '09:00', EndTime: '10:00',
+    ApplyDTM: '2026-12-10 10:00', ApproveState: 'ACTIVE',
+  }));
+  const workbench = fixture(t, { approvalRead({ op, page }) {
+    if (op === 'approval-types') return { ok: true, data: [formType] };
+    assert.equal(op, 'approval-pending');
+    return { ok: true, data: { count: tasks.length, detail: tasks.slice((page - 1) * 10, page * 10) } };
+  } });
+
+  await workbench.review();
+  const rows = workbench.element('approval-rows').children;
+  assert.deepEqual(rows.map(row => row.children[2].textContent), tasks.map(task => task.EmpName));
+  assert.ok(rows.every(row => row.children[0].children[0].checked));
+  assert.equal(workbench.element('approval-count').textContent, '已选 25 张 / 共 25 张');
+  assert.deepEqual(workbench.apiCalls.filter(call => call.op === 'approval-pending').map(call => call.page), [1, 2, 3]);
+  assert.deepEqual(workbench.calls, []);
+  assert.equal(workbench.writes, 0);
+});
+
 test('retains verified API data in a mixed pending list and supplements only unresolved records from the page', async t => {
   const punchType = 'ExceptionHandlingprocess';
   const type = 'PROCESSOVERTIMEFORM';
