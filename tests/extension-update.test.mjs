@@ -6,7 +6,9 @@ import * as updateModule from '../extension-update.mjs';
 const nativeFeed = 'https://raw.githubusercontent.com/JiinGalaxy/LarkGaiaAttendnceException/main/releases/update.xml';
 const nextZip = 'https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.3/LarkGaiaAttendnceException.zip';
 
-function mountBadge(t, { published = '0.5.3', updateUrl, runtimeOptions = {}, reloadWhenIdle, request } = {}) {
+function mountBadge(t, { installed = '0.5.2', published = '0.5.3', updateUrl, runtimeOptions = {},
+  reloadWhenIdle, request, permissions, storage,
+} = {}) {
   assert.equal(typeof updateModule.mountExtensionUpdate, 'function');
   const button = {
     hidden: true,
@@ -21,10 +23,12 @@ function mountBadge(t, { published = '0.5.3', updateUrl, runtimeOptions = {}, re
   updateModule.mountExtensionUpdate({
     button,
     status,
-    runtime: { getManifest: () => ({ version: '0.5.2', update_url: updateUrl }), ...runtimeOptions },
+    runtime: { getManifest: () => ({ version: installed, update_url: updateUrl }), ...runtimeOptions },
     request: request ?? (async () => ({ ok: true, json: async () => ({ version: published }) })),
     tabs: { async create({ url }) { tabsOpened.push(url); } },
     reloadWhenIdle,
+    permissions,
+    storage,
   });
   return { button, status, tabsOpened };
 }
@@ -155,6 +159,79 @@ test('can download instead if the browser does not prepare the managed update', 
   await button.click();
   assert.deepEqual(reloads, []);
   assert.deepEqual(tabsOpened, [nextZip]);
+});
+
+test('installs a local update under the workbench lock and reloads only after the matched receipt', async t => {
+  const sequence = [];
+  const saved = {};
+  const { button, status, tabsOpened } = mountBadge(t, {
+    permissions: { async contains(details) {
+      assert.deepEqual(details, { permissions: ['nativeMessaging'] });
+      return true;
+    } },
+    storage: { async set(value) { Object.assign(saved, value); } },
+    runtimeOptions: { async sendNativeMessage(host, command) {
+      assert.equal(host, 'com.aeoms.local_update');
+      assert.deepEqual(command, { operation: 'install', currentVersion: '0.5.2', version: '0.5.3' });
+      sequence.push('verified installation');
+      return { ok: true, version: '0.5.3' };
+    } },
+    async reloadWhenIdle(version, prepare) {
+      assert.equal(version, '0.5.3');
+      sequence.push('lock');
+      if (!await prepare()) return false;
+      sequence.push('reload');
+      return true;
+    },
+  });
+  await button.click();
+  assert.deepEqual(sequence, ['lock', 'verified installation', 'reload']);
+  assert.deepEqual(saved, { 'aeoms-local-update-receipt': '0.5.3' });
+  assert.deepEqual(tabsOpened, []);
+  assert.equal(button.disabled, true);
+  assert.match(status.textContent, /正在重新加载/);
+});
+
+test('keeps files untouched while busy and suppresses reload for an incorrect native receipt', async t => {
+  let idle = false;
+  let installs = 0;
+  let reloads = 0;
+  const { button, status, tabsOpened } = mountBadge(t, {
+    permissions: { async contains() { return true; } },
+    runtimeOptions: { async sendNativeMessage() { installs++; return { ok: true, version: '0.5.4' }; } },
+    async reloadWhenIdle(_version, prepare) {
+      if (!idle || !await prepare()) return false;
+      reloads++;
+      return true;
+    },
+  });
+  await button.click();
+  assert.equal(installs, 0);
+  assert.match(status.textContent, /操作完成/);
+  idle = true;
+  await button.click();
+  assert.equal(installs, 1);
+  assert.equal(reloads, 0);
+  assert.match(status.textContent, /更新未完成/);
+  assert.equal(button.disabled, false);
+  assert.deepEqual(tabsOpened, []);
+});
+
+test('reports a local update after the new version loads and fades it after seven seconds', async t => {
+  const key = 'aeoms-local-update-receipt';
+  const removed = [];
+  const { status } = mountBadge(t, {
+    installed: '0.5.3',
+    storage: {
+      async get() { return { [key]: '0.5.3' }; },
+      async remove(name) { removed.push(name); },
+    },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(status.textContent, /已更新到 v0\.5\.3/);
+  assert.deepEqual(removed, [key]);
+  t.mock.timers.tick(7000);
+  assert.equal(status.dataset.fading, 'true');
 });
 
 test('only announces a numerically newer valid version at the fixed GitHub repository', () => {

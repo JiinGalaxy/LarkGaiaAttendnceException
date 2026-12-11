@@ -71,14 +71,42 @@ A02 调休单会核对请假开始前一天和结束后一天。任一日期属�
 
 ## 更新方式
 
-- **解压版**：左上角 AEOMS 旁的小版本号显示当前安装版本。工作台打开时检查 GitHub，保持打开时每小时再查一次。发现新版时，版本号旁会亮起提示。点击版本号会检查更新，有新版就直接下载 ZIP。解压并覆盖原安装目录，再到 `edge://extensions` 点「重新加载」。保留原目录即可继续使用已保存的设置。
-- **组织管理版**：Release 提供签名 CRX。在 Edge 及组织策略允许的环境中，管理员可按 [Microsoft 的自托管指南](https://learn.microsoft.com/en-us/microsoft-edge/extensions/update/auto-update) 部署。Edge 可使用 `releases/update.xml` 检查同一签名的新版。浏览器已准备好新版且工作台空闲时，可以点击版本号重新加载扩展。GitHub Releases 提供下载，但当前将 CRX 作为通用二进制文件返回。若要按组策略自托管，请将 CRX 和对应的更新清单部署到企业 HTTPS 服务器，为 CRX 设置 `Content-Type: application/x-chrome-extension`，将清单的 `codebase` 指向该服务器，并通过 Edge 组织策略固定更新清单地址。签名版与旧解压版的扩展 ID 可能不同，首次连接时需重新填写设置。
+AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub，页面保持打开时每小时再查一次。发现新版后，版本号旁会亮起提示。
+
+在 Windows 和 macOS 的 Edge 解压版中，配置好本机更新助手后，点版本号即可下载新版、验证签名、解包替换原目录并重载。未启用一键更新时，点版本号会打开 ZIP 下载。也可以从发行页下载 ZIP，解压覆盖原目录，再到 `edge://extensions` 点「重新加载」。沿用原目录和原浏览器配置文件，可以继续使用已保存的连接设置。[GitHub 发行页](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases)
+
+组织管理版可使用同一签名的 CRX 更新。若组织允许自托管，请将 CRX 和更新清单部署到企业 HTTPS 服务器，为 CRX 设置 `Content-Type: application/x-chrome-extension`，并将清单里的 `codebase` 指向该服务器。管理员可通过 Edge 组织策略指定更新清单地址。浏览器已准备好新版且工作台空闲时，点版本号可重新加载扩展。签名版和解压版的扩展 ID 可能不同，首次连接时可能需要重新填写设置。[Microsoft 自托管指南](https://learn.microsoft.com/en-us/microsoft-edge/extensions/update/auto-update)
 
 版本检查只读取 GitHub 上的公开版本号，不上传飞书登录信息、租户配置或考勤数据。
+
+### 解压版一键更新
+
+每台电脑需要设置一次。本机更新助手需要 Python 3.9 或更新版本，注册使用当前系统账户。
+
+1. 如果这台电脑安装的是 beta 0.5.6 或更早的版本，先下载 beta 0.5.7 或更新版本的扩展 ZIP，解压覆盖原目录，再到 `edge://extensions` 重新加载一次。从同一发行页下载并解压 `AEOMS-local-updater.zip`。[发行包下载](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases)
+2. 在 `edge://extensions` 开启开发人员模式，找到 AEOMS 的扩展 ID 和它当前加载的目录。在解压后的更新助手文件夹中打开终端，按系统运行下方命令，把示例路径和扩展 ID 换成实际值。
+
+   Windows PowerShell
+
+   ```powershell
+   py -3 .\tools\aeoms_local_update.py install --extension-directory "C:\AEOMS" --extension-id "当前扩展 ID"
+   ```
+
+   扩展目录应位于本机磁盘，并允许当前 Windows 账户写入。如果你的 Python 安装提供的是 `python` 命令，可用 `python` 代替 `py -3`。
+
+   macOS 终端
+
+   ```sh
+   python3 tools/aeoms_local_update.py install --extension-directory "/绝对路径/当前加载的 AEOMS" --extension-id "当前扩展 ID"
+   ```
+
+   macOS 默认注册到 Edge 稳定版。使用 Edge Beta、Dev 或 Canary 时，分别在命令末尾加上 `--channel beta`、`--channel dev` 或 `--channel canary`。
+
+3. 打开 AEOMS 的「连接设置」，点「启用一键更新」并在 Edge 的提示中允许连接。看到「更新助手已连接」后，以后发现新版就点工作台左上角的版本号。更新助手只会替换已绑定目录中的扩展文件。
 
 ### 维护者发布
 
 1. 更新 `manifest.json` 的 `version` 和 `version_name`，运行测试并提交源代码。
 2. 使用保存在仓库之外的同一把发行签名私钥运行 `python3 tools/package_release.py --signing-key /安全目录/发行签名.pem --output-dir dist --tag v版本号`。
-3. 建立版本对应的 GitHub Release，上传 ZIP 和 CRX。Beta 版本标为预发行版。
+3. 建立版本对应的 GitHub Release，上传扩展 ZIP、CRX 和 `AEOMS-local-updater.zip`。更新助手 ZIP 应保留 `tools/` 目录及安装脚本、校验模块和打包模块。Beta 版本标为预发行版。
 4. 确认下载可用后，将生成的 `version.json` 和 `update.xml` 更新到主分支的 `releases/` 目录。请勿把签名私钥、个人登录信息或真实考勤数据提交到 GitHub。

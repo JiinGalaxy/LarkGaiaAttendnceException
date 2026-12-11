@@ -2013,15 +2013,23 @@ function setupBackgroundMotion() {
   update();
 }
 
-async function reloadExtensionWhenIdle() {
+async function reloadExtensionWhenIdle(_version, prepare) {
   const idle = () => !busy && awaitingLogin === null && !ui.dialog.open &&
     !ui.calendarBatchDialog.open && !byId('approval-dialog').open;
   if (!idle() || !navigator.locks || typeof chrome.runtime.reload !== 'function') return false;
   const options = { ifAvailable: true };
   return navigator.locks.request('we-time-batch-leave', options, async leaveLock => {
     if (!leaveLock) return false;
-    return navigator.locks.request('we-time-batch-approval', options, approvalLock => {
+    return navigator.locks.request('we-time-batch-approval', options, async approvalLock => {
       if (!approvalLock || !idle()) return false;
+      if (prepare) {
+        setBusy(true);
+        try {
+          if (!await prepare()) return false;
+        } finally {
+          setBusy(false);
+        }
+      }
       chrome.runtime.reload();
       return true;
     });

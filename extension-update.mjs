@@ -3,6 +3,9 @@ const RELEASES = `https://github.com/${REPOSITORY}/releases`;
 const FEED = `https://raw.githubusercontent.com/${REPOSITORY}/main/releases`;
 const NATIVE_UPDATE_MANIFEST = `${FEED}/update.xml`;
 export const RELEASE_MANIFEST = `${FEED}/version.json`;
+export const LOCAL_UPDATE_HOST = 'com.aeoms.local_update';
+export const LOCAL_UPDATE_PERMISSION = { permissions: ['nativeMessaging'] };
+const localUpdateReceipt = 'aeoms-local-update-receipt';
 const REFRESH_PERIOD = 60 * 60 * 1000;
 const STATUS_DURATION = 7000;
 const STATUS_FADE_DURATION = 300;
@@ -65,7 +68,8 @@ async function requestBrowserUpdate(runtime) {
 }
 
 export function mountExtensionUpdate({ button, status, reloadWhenIdle,
-  runtime = globalThis.chrome?.runtime, tabs = globalThis.chrome?.tabs, request = globalThis.fetch }) {
+  runtime = globalThis.chrome?.runtime, tabs = globalThis.chrome?.tabs, request = globalThis.fetch,
+  permissions = globalThis.chrome?.permissions, storage = globalThis.chrome?.storage?.local }) {
   const manifest = runtime?.getManifest?.();
   const installed = manifest?.version;
   if (!button || !status || !versionParts(installed)) return;
@@ -98,6 +102,45 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
       status.dataset.fading = 'true';
       statusTimer = setTimeout(() => { status.hidden = true; }, STATUS_FADE_DURATION);
     }, STATUS_DURATION);
+  }
+
+  async function showCompletedLocalUpdate() {
+    try {
+      const saved = await storage?.get?.(localUpdateReceipt);
+      if (saved?.[localUpdateReceipt] !== installed || !status.hidden) return;
+      showStatus(`已更新到 v${installed}。`);
+      dismissStatusAfterDelay();
+      await storage.remove(localUpdateReceipt);
+    } catch { /* An unavailable receipt does not affect updates. */ }
+  }
+
+  async function installLocalUpdate(version) {
+    let attempted = false;
+    let receipt;
+    const reloaded = await reloadWhenIdle?.(version, async () => {
+      attempted = true;
+      showStatus(`正在下载并验证 v${version}…`);
+      try {
+        receipt = await runtime.sendNativeMessage(LOCAL_UPDATE_HOST, {
+          operation: 'install', currentVersion: installed, version,
+        });
+      } catch {
+        return false;
+      }
+      if (receipt?.ok !== true || receipt.version !== version) return false;
+      try {
+        await storage?.set?.({ [localUpdateReceipt]: version });
+      } catch { /* Reload the installed files even if the completion tip cannot be saved. */ }
+      showStatus(`v${version} 文件已替换，正在重新加载…`);
+      return true;
+    });
+    if (reloaded) return true;
+    if (!attempted) showStatus(`请在当前操作完成后再点击升级到 v${version}。`);
+    else if (!receipt) showStatus('无法连接本机更新助手。请在「连接设置」检查一键更新。');
+    else if (receipt.ok === false && typeof receipt.message === 'string' && receipt.message.trim()) {
+      showStatus(receipt.message);
+    } else showStatus('更新未完成。请在「连接设置」检查更新助手后重试。');
+    return false;
   }
 
   function checkFeed() {
@@ -134,8 +177,14 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
         reloading = Boolean(await reloadWhenIdle?.(browserReady.version));
         showStatus(reloading ? `正在安装 v${browserReady.version}…` : `v${browserReady.version} 已就绪，请在当前操作完成后再点击升级。`);
       } else if (publishedRelease) {
-        await tabs.create({ url: `${RELEASES}/download/v${publishedRelease.version}/LarkGaiaAttendnceException.zip` });
-        showStatus(`已打开 v${publishedRelease.version} 的下载。解压后覆盖原目录，再在扩展管理页重新加载。`);
+        const { version } = publishedRelease;
+        const useLocalUpdater = !browserManaged && typeof runtime.sendNativeMessage === 'function' &&
+          await permissions?.contains?.(LOCAL_UPDATE_PERMISSION);
+        if (useLocalUpdater) reloading = await installLocalUpdate(version);
+        else {
+          await tabs.create({ url: `${RELEASES}/download/v${version}/LarkGaiaAttendnceException.zip` });
+          showStatus(`已打开 v${version} 的下载。解压后覆盖原目录，再在扩展管理页重新加载。`);
+        }
       } else {
         showStatus(checked ? '当前已是最新版本。' : '暂时无法检查更新，请重试。');
       }
@@ -148,6 +197,7 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
   });
 
   badge();
+  void showCompletedLocalUpdate();
   void checkFeed();
   setInterval(checkFeed, REFRESH_PERIOD);
 }

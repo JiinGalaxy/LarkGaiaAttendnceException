@@ -14,4 +14,8 @@ input { background: #19273f; }
 label:not(:first-child), .actions { margin-top: 8px; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
 button { cursor: pointer; background: #294974; }
+button:disabled { cursor: wait; opacity: .65; }
 a { color: #a6caff; }
+#local-update { margin-top: 24px; padding-top: 16px; border-top: 1px solid #52688a; }
+#local-update-heading { margin: 0; font-size: 1.125rem; }
+#local-update-status:empty { margin: 0; }
