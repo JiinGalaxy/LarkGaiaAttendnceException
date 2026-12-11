@@ -14,8 +14,9 @@ function mountBadge(t, { published = '0.5.3', updateUrl, runtimeOptions = {}, re
     setAttribute() {},
     addEventListener(event, handler) { if (event === 'click') this.click = handler; },
   };
-  const status = { hidden: true, textContent: '' };
+  const status = { hidden: true, textContent: '', dataset: {} };
   const tabsOpened = [];
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   t.mock.method(globalThis, 'setInterval', () => 1);
   updateModule.mountExtensionUpdate({
     button,
@@ -45,6 +46,39 @@ test('reports the current version on an up-to-date install without opening a tab
   await button.click();
   assert.match(status.textContent, /最新版本/);
   assert.deepEqual(tabsOpened, []);
+});
+
+test('a finished version check starts fading after seven seconds, then hides its tip', async (t) => {
+  const { button, status } = mountBadge(t, { published: '0.5.2' });
+  await button.click();
+  t.mock.timers.tick(6999);
+  assert.equal(status.hidden, false);
+  assert.equal(status.dataset.fading, undefined);
+  t.mock.timers.tick(1);
+  assert.equal(status.hidden, false);
+  assert.equal(status.dataset.fading, 'true');
+  t.mock.timers.tick(300);
+  assert.equal(status.hidden, true);
+});
+
+test('starting another check clears an earlier fade and keeps progress visible', async (t) => {
+  let held;
+  const { button, status } = mountBadge(t, {
+    request: () => held?.promise ?? Promise.resolve({ ok: true, json: async () => ({ version: '0.5.2' }) }),
+  });
+  await button.click();
+  t.mock.timers.tick(7000);
+  assert.equal(status.dataset.fading, 'true');
+  held = Promise.withResolvers();
+  const checking = button.click();
+  assert.equal(status.dataset.fading, undefined);
+  t.mock.timers.tick(8000);
+  assert.equal(status.hidden, false);
+  assert.match(status.textContent, /正在检查/);
+  held.resolve({ ok: true, json: async () => ({ version: '0.5.2' }) });
+  await checking;
+  t.mock.timers.tick(7000);
+  assert.equal(status.dataset.fading, 'true');
 });
 
 test('checks GitHub again on click when a newer release has been announced', async (t) => {
@@ -78,7 +112,7 @@ test('reports offline checks distinctly from being up to date and allows retry',
 
 test('uses the browser-approved newer managed update and no ZIP when ready', async (t) => {
   const reloads = [];
-  const { button, tabsOpened } = mountBadge(t, {
+  const { button, status, tabsOpened } = mountBadge(t, {
     updateUrl: nativeFeed,
     runtimeOptions: { requestUpdateCheck: async () => ({ status: 'update_available', version: '0.5.3' }) },
     async reloadWhenIdle(version) { reloads.push(version); return true; },
@@ -86,6 +120,10 @@ test('uses the browser-approved newer managed update and no ZIP when ready', asy
   await button.click();
   assert.deepEqual(reloads, ['0.5.3']);
   assert.deepEqual(tabsOpened, []);
+  t.mock.timers.tick(8000);
+  assert.equal(status.hidden, false);
+  assert.equal(status.dataset.fading, undefined);
+  assert.match(status.textContent, /正在安装/);
 });
 
 test('keeps a ready update pending if attendance prevents reloading', async (t) => {

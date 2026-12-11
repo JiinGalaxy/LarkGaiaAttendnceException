@@ -4,6 +4,8 @@ const FEED = `https://raw.githubusercontent.com/${REPOSITORY}/main/releases`;
 const NATIVE_UPDATE_MANIFEST = `${FEED}/update.xml`;
 export const RELEASE_MANIFEST = `${FEED}/version.json`;
 const REFRESH_PERIOD = 60 * 60 * 1000;
+const STATUS_DURATION = 7000;
+const STATUS_FADE_DURATION = 300;
 
 function versionParts(value) {
   if (typeof value !== "string" || !/^(0|[1-9]\d{0,4})(\.(0|[1-9]\d{0,4})){0,3}$/.test(value)) return null;
@@ -72,6 +74,7 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
   let publishedRelease;
   let browserReady;
   let feedCheck;
+  let statusTimer;
 
   button.textContent = `v${installed}`;
   button.hidden = false;
@@ -84,8 +87,17 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
   }
 
   function showStatus(message) {
+    clearTimeout(statusTimer);
+    delete status.dataset.fading;
     status.textContent = message;
     status.hidden = false;
+  }
+
+  function dismissStatusAfterDelay() {
+    statusTimer = setTimeout(() => {
+      status.dataset.fading = 'true';
+      statusTimer = setTimeout(() => { status.hidden = true; }, STATUS_FADE_DURATION);
+    }, STATUS_DURATION);
   }
 
   function checkFeed() {
@@ -131,6 +143,7 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
       showStatus('暂时无法完成更新，请重试。');
     } finally {
       button.disabled = reloading;
+      if (!reloading) dismissStatusAfterDelay();
     }
   });
 

@@ -2030,6 +2030,12 @@ async function reloadExtensionWhenIdle() {
 
 setupWorkbenchTheme();
 setupBackgroundMotion();
+if (typeof ResizeObserver === 'function') {
+  const toolbarObserver = new ResizeObserver(([toolbar]) => {
+    ui.table.style.setProperty('--leave-toolbar-height', `${toolbar.borderBoxSize[0].blockSize}px`);
+  });
+  toolbarObserver.observe(byId('leave-toolbar'), { box: 'border-box' });
+}
 mountExtensionUpdate({
   button: byId('extension-update'),
   status: byId('extension-update-status'),

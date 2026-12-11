@@ -325,6 +325,14 @@ body[data-background-motion="playing"] .workbench-world { animation-play-state: 
   box-shadow: 0 3px 10px #0005;
   font-size: 12px;
 }
+.brand-version-status[data-fading="true"] {
+  opacity: 0;
+  transition: opacity 300ms ease-out;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-version-status[data-fading="true"] { transition: none; }
+}
 @media (pointer: coarse) {
   .brand-version { min-block-size: 44px; }
 }
@@ -649,6 +657,7 @@ input[type="checkbox"] { inline-size: 17px; block-size: 17px; vertical-align: mi
 [data-workbench-theme="lunar"] :is(#workbench, #approval-records)::after { opacity: .43; }
 .attendance-layout { display: grid; gap: 16px; }
 .attendance-layout > * { min-width: 0; }
+#workbench { container: attendance-workbench / inline-size; }
 .document-inspector { align-self: start; padding: 17px 18px 20px; overflow-wrap: anywhere; }
 .inspector-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
 .inspector-heading h2 { font-size: 18px; }
@@ -684,6 +693,20 @@ input[type="checkbox"] { inline-size: 17px; block-size: 17px; vertical-align: mi
   overflow-x: auto;
   overscroll-behavior-inline: contain;
   scrollbar-color: var(--control-border) var(--input);
+}
+#attendance-list { max-block-size: 60svh; }
+.attendance-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  box-shadow: 0 1px var(--divider);
+}
+@container attendance-workbench (min-width: 860px) {
+  #attendance-list {
+    max-block-size: none;
+    overflow: visible;
+  }
+  .attendance-table thead { inset-block-start: var(--leave-toolbar-height, 0px); }
 }
 table { width: 100%; min-width: 740px; border-collapse: collapse; text-align: left; font-size: 13px; }
 th, td { padding: 10px clamp(9px, 1.1vw, 16px); vertical-align: middle; }
@@ -791,7 +814,7 @@ table.approval-table tbody tr.approval-holiday-row > td:first-child { box-shadow
   --calendar-column-gap: 8px;
 }
 .calendar-select-all, .calendar-weekday-viewport { display: none; }
-[data-workbench-theme="minimal"] .calendar-sticky {
+.attendance-sticky {
   position: sticky;
   inset-block-start: 0;
   z-index: 3;
