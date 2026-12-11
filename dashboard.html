@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>考勤异常工作台</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <script type="module" src="dashboard.mjs"></script>
+  <script type="module" src="extension-update.mjs"></script>
+</head>
+<body class="workspace-shell" data-workbench-theme="bridge" data-background-motion="paused">
+  <div class="workbench-background" aria-hidden="true">
+    <div class="workbench-stars"></div>
+    <div class="workbench-world"></div>
+    <div class="workbench-lunar-asteroids"></div>
+    <div class="workbench-lunar-terrain"></div>
+  </div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <span class="brand">
+        <span class="brand-mark"><img class="brand-icon" src="icons/calendar-32.png" width="28" height="28" alt=""></span>
+        <span class="brand-wordmark">WE-TIME</span>
+      </span>
+      <div class="topbar-tools">
+        <a id="extension-update" class="button secondary" target="_blank" rel="noopener noreferrer" hidden></a>
+        <a class="button secondary" href="options.html">连接设置</a>
+        <label class="theme-control" for="workbench-theme">外观
+          <select id="workbench-theme">
+            <option value="bridge" selected>蓝光舰桥</option>
+            <option value="lunar">月面终端</option>
+            <option value="minimal">极简</option>
+          </select>
+        </label>
+        <button id="background-motion" class="button secondary body-motion" type="button">播放背景动效</button>
+      </div>
+    </div>
+  </header>
+  <nav class="workbench-navigation" aria-label="工作台导航">
+    <div id="workbench-tabs" class="workbench-tabs" role="tablist" aria-label="工作台页面">
+      <button id="attendance-tab" type="button" role="tab" aria-controls="attendance-panel" aria-selected="true">异常处理</button>
+      <button id="approval-tab" type="button" role="tab" aria-controls="approval-panel" aria-selected="false" tabindex="-1">我的审核</button>
+    </div>
+  </nav>
+  <main>
+    <div class="page-heading">
+      <div>
+        <p class="page-kicker" aria-hidden="true">Attendance Workbench</p>
+        <h1>考勤异常工作台</h1>
+      </div>
+      <div class="actions">
+        <button id="connect" class="button primary" type="button" hidden>连接 WE-Time</button>
+      </div>
+    </div>
+    <section id="attendance-panel" role="tabpanel" aria-labelledby="attendance-tab">
+      <div class="pane-heading">
+        <p id="period" class="muted" hidden></p>
+        <button id="refresh" class="button secondary" type="button" hidden>刷新核对</button>
+      </div>
+      <p id="notice" class="notice" role="status">正在读取 WE-Time 的考勤异常和请假表单…</p>
+      <section id="leave-queue" class="panel leave-queue" aria-labelledby="leave-queue-status" hidden>
+        <div class="leave-queue-summary">
+          <h2><span id="leave-queue-status" role="status"></span></h2>
+          <p id="leave-queue-detail" class="muted"></p>
+        </div>
+        <button id="leave-queue-stop" class="button secondary" type="button">停止后续提交</button>
+        <ul id="leave-queue-entries" class="leave-progress-entries" role="list" aria-label="请假单据处理进度" tabindex="0"></ul>
+      </section>
+      <div class="attendance-layout">
+        <section id="workbench" class="panel" aria-labelledby="list-heading" hidden>
+          <div class="table-heading">
+            <h2 id="list-heading">我的异常</h2>
+            <p id="result-count" class="muted" role="status"></p>
+            <p class="muted">按官方单据的实际请假时段和补卡时间匹配。WE-Time 默认显示最近两个月提交的表单。</p>
+          </div>
+          <div id="table-area">
+            <div class="leave-batch-toolbar">
+              <p id="leave-batch-count" class="muted" role="status">已选 0 条异常</p>
+              <div class="actions">
+                <label class="leave-batch-kind" for="leave-batch-kind">假别
+                  <select id="leave-batch-kind">
+                    <option value="transfer" selected>调休假（A02）</option>
+                    <option value="annual">年假（J01）</option>
+                  </select>
+                </label>
+                <label class="leave-batch-description" for="batch-leave-description">批量请假说明
+                  <input id="batch-leave-description" type="text" maxlength="200" placeholder="留空时按每笔时长填写">
+                </label>
+                <button id="leave-batch-start" class="button primary compact" type="button" disabled>批量提交请假</button>
+              </div>
+            </div>
+            <div id="attendance-list" class="table-scroll" role="region" aria-labelledby="list-heading" tabindex="0">
+              <table class="attendance-table">
+                <thead>
+                  <tr>
+                    <th class="attendance-selection" scope="col"><input id="leave-select-all" type="checkbox" aria-label="全选可请假的异常" disabled></th>
+                    <th scope="col">考勤日期</th>
+                    <th scope="col">异常时段</th>
+                    <th scope="col">异常类型</th>
+                    <th scope="col">处理单据</th>
+                    <th scope="col">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="rows"></tbody>
+              </table>
+            </div>
+            <div id="attendance-calendar" hidden>
+              <div class="calendar-scroll" role="region" aria-label="异常日历" tabindex="0">
+                <table class="attendance-calendar" aria-label="按周查看考勤异常">
+                  <thead><tr>
+                    <th scope="col">周一</th>
+                    <th scope="col">周二</th>
+                    <th scope="col">周三</th>
+                    <th scope="col">周四</th>
+                    <th scope="col">周五</th>
+                    <th scope="col">周六</th>
+                    <th scope="col">周日</th>
+                  </tr></thead>
+                  <tbody id="calendar-rows"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+          <p id="empty" class="empty muted" hidden>本考勤周期没有异常记录。</p>
+        </section>
+        <aside id="document-inspector" class="document-inspector panel" aria-labelledby="document-inspector-title" hidden>
+          <header class="inspector-heading">
+            <h2 id="document-inspector-title">单据详情</h2>
+            <button id="document-inspector-close" class="button text-button compact" type="button" aria-label="关闭单据详情">关闭</button>
+          </header>
+          <dl id="document-inspector-values" class="inspector-details" aria-live="polite"></dl>
+        </aside>
+      </div>
+    </section>
+    <section id="approval-panel" role="tabpanel" aria-labelledby="approval-tab" hidden>
+      <div class="pane-heading">
+        <h2>待我审核</h2>
+        <button id="refresh-approvals" class="button secondary" type="button">刷新待办</button>
+      </div>
+      <p id="approval-notice" class="notice" role="status" hidden></p>
+      <section id="approval-queue" class="panel leave-queue" aria-labelledby="approval-queue-status" hidden>
+        <div class="leave-queue-summary">
+          <h2><span id="approval-queue-status" role="status"></span></h2>
+          <p id="approval-queue-detail" class="muted" hidden></p>
+        </div>
+        <ul id="approval-results" class="leave-progress-entries" role="list" aria-label="审批单据处理进度" tabindex="0" hidden></ul>
+      </section>
+      <div id="approval-records" class="panel" hidden>
+        <div class="approval-toolbar">
+          <label><input id="approval-select-all" type="checkbox"> 全选</label>
+          <p id="approval-count" class="muted" role="status"></p>
+          <div class="actions">
+            <button id="approval-agree" class="button primary" type="button" disabled>批量同意</button>
+            <button id="approval-reject" class="button secondary" type="button" disabled>批量驳回</button>
+          </div>
+        </div>
+        <div class="table-scroll" role="region" aria-label="待审核单据" tabindex="0">
+          <table class="approval-table">
+            <thead>
+              <tr>
+                <th scope="col">选择</th>
+                <th scope="col">单据</th>
+                <th scope="col">申请人</th>
+                <th scope="col">时间 / 时段</th>
+                <th scope="col">请假原因</th>
+                <th scope="col">详细描述</th>
+              </tr>
+            </thead>
+            <tbody id="approval-rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="workbench-footer"><span class="developer-credit">开发者 yinjinalu</span></footer>
+  <dialog id="leave-history-dialog" aria-labelledby="leave-history-title">
+    <h2 id="leave-history-title">请假单详情</h2>
+    <div class="calendar-history-scroll" role="region" aria-label="请假单详情" tabindex="0">
+      <table class="calendar-history-table">
+        <thead><tr>
+          <th scope="col">日期</th>
+          <th scope="col">开始时间</th>
+          <th scope="col">结束时间</th>
+          <th scope="col">假别</th>
+          <th scope="col">原因</th>
+          <th scope="col">详细说明</th>
+        </tr></thead>
+        <tbody id="leave-history-rows"></tbody>
+      </table>
+    </div>
+    <div class="dialog-actions">
+      <button id="leave-history-close" class="button secondary" type="button">关闭</button>
+    </div>
+  </dialog>
+  <dialog id="action-dialog" aria-labelledby="action-title">
+    <form id="action-form">
+      <header>
+        <h2 id="action-title"></h2>
+        <p id="action-detail" class="muted"></p>
+        <p id="action-planned-period" aria-live="polite" hidden></p>
+      </header>
+      <dl id="punch-details" class="punch-details" hidden>
+        <dt>补卡日期</dt>
+        <dd id="punch-date"></dd>
+        <dt>补卡时间</dt>
+        <dd id="punch-time"></dd>
+        <dt>异常原因</dt>
+        <dd id="punch-reason"></dd>
+      </dl>
+      <fieldset id="kind-choice">
+        <legend>假别</legend>
+        <label><input type="radio" name="kind" value="transfer" checked> 调休假</label>
+        <label><input type="radio" name="kind" value="annual"> 年假</label>
+      </fieldset>
+      <div id="calendar-leave-times" class="calendar-leave-times" hidden>
+        <label for="calendar-leave-start">开始时间
+          <input id="calendar-leave-start" type="time" step="300" required disabled>
+        </label>
+        <label for="calendar-leave-end">结束时间
+          <input id="calendar-leave-end" type="time" step="300" required disabled>
+        </label>
+      </div>
+      <div id="leave-description-field" class="leave-description-field" hidden>
+        <label for="leave-description">请假说明</label>
+        <textarea id="leave-description" name="description" rows="2" maxlength="200" aria-describedby="leave-preset"></textarea>
+      </div>
+      <div id="punch-description-field" class="leave-description-field" hidden>
+        <label for="punch-description">详细说明</label>
+        <textarea id="punch-description" rows="3" maxlength="200" aria-describedby="action-help"></textarea>
+      </div>
+      <p id="leave-preset" class="muted" hidden>请假原因默认为「其他」。</p>
+      <p id="action-help" class="muted" role="status"></p>
+      <div class="dialog-actions">
+        <button id="dismiss-action" class="button secondary" type="button">返回</button>
+        <button id="confirm-action" class="button primary" type="submit"></button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="approval-dialog" aria-labelledby="approval-action-title">
+    <form id="approval-form">
+      <header>
+        <h2 id="approval-action-title"></h2>
+        <p id="approval-preview-count" class="muted"></p>
+      </header>
+      <ul id="approval-preview" class="approval-preview"></ul>
+      <label for="approval-opinion">审核意见</label>
+      <textarea id="approval-opinion" rows="3" maxlength="200" required></textarea>
+      <p id="approval-action-help" class="muted"></p>
+      <p id="approval-dialog-notice" class="muted" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button id="approval-dismiss" class="button secondary" type="button">返回</button>
+        <button id="approval-copy" class="button secondary" type="button">复制意见</button>
+        <button id="approval-confirm" class="button primary" type="submit"></button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

@@ -1,0 +1,17 @@
+:root {
+  color-scheme: dark;
+  background: #101828;
+  color: #e6edf8;
+  font: 16px/1.5 system-ui, sans-serif;
+}
+
+body { margin: 32px 16px; }
+main { max-width: 480px; margin: auto; }
+h1 { font-size: 1.5rem; }
+form { display: grid; gap: 8px; }
+input, button { font: inherit; border: 1px solid #52688a; border-radius: 6px; padding: 8px 12px; }
+input { background: #19273f; }
+label:not(:first-child), .actions { margin-top: 8px; }
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
+button { cursor: pointer; background: #294974; }
+a { color: #a6caff; }
