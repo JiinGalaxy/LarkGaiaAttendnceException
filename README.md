@@ -84,7 +84,12 @@ AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub�
 每台电脑需要设置一次。本机更新助手需要 Python 3.9 或更新版本，注册使用当前系统账户。
 
 1. 如果这台电脑安装的是 beta 0.5.6 或更早的版本，先下载 beta 0.5.7 或更新版本的扩展 ZIP，解压覆盖原目录，再到 `edge://extensions` 重新加载一次。从同一发行页下载并解压 `AEOMS-local-updater.zip`。[发行包下载](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases)
-2. 在 `edge://extensions` 开启开发人员模式，找到 AEOMS 的扩展 ID 和它当前加载的目录。在解压后的更新助手文件夹中打开终端，按系统运行下方命令，把示例路径和扩展 ID 换成实际值。
+2. 查看 AEOMS 的扩展 ID，并确认它当前加载的目录。
+
+   - **在扩展管理页查看**。在 Edge 打开 `edge://extensions`，开启「开发人员模式」，找到 AEOMS 卡片，复制「ID」栏的 32 个小写字母。[微软官方说明](https://learn.microsoft.com/zh-cn/microsoft-edge/extensions/developer-guide/native-messaging)
+   - **在工作台地址栏查看**。打开 AEOMS 工作台。如果地址是 `extension://abcdefghijklmnopabcdefghijklmnop/dashboard.html`，扩展 ID 就是 `abcdefghijklmnopabcdefghijklmnop`。地址也可能以 `chrome-extension://` 开头，取法相同。
+
+   请使用当前 Edge 显示的 ID。解压版换了安装目录后，ID 可能会变。在解压后的更新助手文件夹中打开终端，按系统运行下方命令，把示例路径和 ID 换成自己的实际值。
 
    Windows PowerShell
 
