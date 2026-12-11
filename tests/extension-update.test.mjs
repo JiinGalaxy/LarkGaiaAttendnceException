@@ -1,6 +1,123 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { availableUpdate, checkForUpdate, RELEASE_MANIFEST } from '../extension-update.mjs';
+import * as updateModule from '../extension-update.mjs';
+
+const nativeFeed = 'https://raw.githubusercontent.com/JiinGalaxy/LarkGaiaAttendnceException/main/releases/update.xml';
+const nextZip = 'https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.3/LarkGaiaAttendnceException.zip';
+
+function mountBadge(t, { published = '0.5.3', updateUrl, runtimeOptions = {}, reloadWhenIdle, request } = {}) {
+  assert.equal(typeof updateModule.mountExtensionUpdate, 'function');
+  const button = {
+    hidden: true,
+    dataset: {},
+    setAttribute() {},
+    addEventListener(event, handler) { if (event === 'click') this.click = handler; },
+  };
+  const status = { hidden: true, textContent: '' };
+  const tabsOpened = [];
+  t.mock.method(globalThis, 'setInterval', () => 1);
+  updateModule.mountExtensionUpdate({
+    button,
+    status,
+    runtime: { getManifest: () => ({ version: '0.5.2', update_url: updateUrl }), ...runtimeOptions },
+    request: request ?? (async () => ({ ok: true, json: async () => ({ version: published }) })),
+    tabs: { async create({ url }) { tabsOpened.push(url); } },
+    reloadWhenIdle,
+  });
+  return { button, status, tabsOpened };
+}
+
+test('shows the installed version and only downloads the exact ZIP on click', async (t) => {
+  const { button, status, tabsOpened } = mountBadge(t);
+  assert.equal(button.textContent, 'v0.5.2');
+  assert.equal(button.hidden, false);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(button.dataset.updateAvailable, 'true');
+  assert.deepEqual(tabsOpened, []);
+  await button.click();
+  assert.deepEqual(tabsOpened, [nextZip]);
+  assert.match(status.textContent, /重新加载/);
+});
+
+test('reports the current version on an up-to-date install without opening a tab', async (t) => {
+  const { button, status, tabsOpened } = mountBadge(t, { published: '0.5.2' });
+  await button.click();
+  assert.match(status.textContent, /最新版本/);
+  assert.deepEqual(tabsOpened, []);
+});
+
+test('checks GitHub again on click when a newer release has been announced', async (t) => {
+  let published = '0.5.3';
+  const { button, tabsOpened } = mountBadge(t, {
+    async request() { return { ok: true, json: async () => ({ version: published }) }; },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(button.dataset.updateAvailable, 'true');
+  published = '0.5.4';
+  await button.click();
+  assert.deepEqual(tabsOpened, [nextZip.replace('v0.5.3', 'v0.5.4')]);
+});
+
+test('reports offline checks distinctly from being up to date and allows retry', async (t) => {
+  let offline = true;
+  const { button, status, tabsOpened } = mountBadge(t, {
+    async request() {
+      if (offline) throw Error('offline');
+      return { ok: true, json: async () => ({ version: '0.5.3' }) };
+    },
+  });
+  await button.click();
+  assert.match(status.textContent, /无法检查/);
+  assert.deepEqual(tabsOpened, []);
+  assert.equal(button.disabled, false);
+  offline = false;
+  await button.click();
+  assert.deepEqual(tabsOpened, [nextZip]);
+});
+
+test('uses the browser-approved newer managed update and no ZIP when ready', async (t) => {
+  const reloads = [];
+  const { button, tabsOpened } = mountBadge(t, {
+    updateUrl: nativeFeed,
+    runtimeOptions: { requestUpdateCheck: async () => ({ status: 'update_available', version: '0.5.3' }) },
+    async reloadWhenIdle(version) { reloads.push(version); return true; },
+  });
+  await button.click();
+  assert.deepEqual(reloads, ['0.5.3']);
+  assert.deepEqual(tabsOpened, []);
+});
+
+test('keeps a ready update pending if attendance prevents reloading', async (t) => {
+  let onUpdate;
+  let idle = false;
+  const reloads = [];
+  const { button, status, tabsOpened } = mountBadge(t, {
+    updateUrl: nativeFeed,
+    runtimeOptions: { onUpdateAvailable: { addListener(handler) { onUpdate = handler; } } },
+    async reloadWhenIdle(version) { reloads.push(version); return idle; },
+  });
+  onUpdate({ version: '0.5.3' });
+  assert.deepEqual(reloads, []);
+  await button.click();
+  assert.match(status.textContent, /操作完成/);
+  assert.deepEqual(tabsOpened, []);
+  idle = true;
+  await button.click();
+  assert.deepEqual(reloads, ['0.5.3', '0.5.3']);
+});
+
+test('can download instead if the browser does not prepare the managed update', async (t) => {
+  const reloads = [];
+  const { button, tabsOpened } = mountBadge(t, {
+    updateUrl: nativeFeed,
+    runtimeOptions: { requestUpdateCheck: async () => ({ status: 'throttled' }) },
+    async reloadWhenIdle(version) { reloads.push(version); return true; },
+  });
+  await button.click();
+  assert.deepEqual(reloads, []);
+  assert.deepEqual(tabsOpened, [nextZip]);
+});
 
 test('only announces a numerically newer valid version at the fixed GitHub repository', () => {
   assert.deepEqual(availableUpdate('0.5.9', {

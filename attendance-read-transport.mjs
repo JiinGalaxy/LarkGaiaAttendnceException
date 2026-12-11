@@ -3,7 +3,7 @@ export async function attendanceReadRequest(command, configuredCompanyCode) {
   const expectedCompany = typeof configuredCompanyCode === 'string' ? configuredCompanyCode.toLowerCase() : '';
   const origin = 'https://feishu30.gaiaworkforce.com';
   const punchType = 'ExceptionHandlingprocess';
-  const operations = ['form-types', 'form-heads', 'punch-detail', 'exception-periods', 'exception-details'];
+  const operations = ['check-session', 'form-types', 'form-heads', 'punch-detail', 'exception-periods', 'exception-details'];
   const params = command ?? {};
   const { op, expiresAt } = params;
   const hash = location.hash;
@@ -57,7 +57,8 @@ export async function attendanceReadRequest(command, configuredCompanyCode) {
     const { ajax, config } = client ?? {};
     if (typeof ajax?.get !== 'function' || typeof ajax?.post !== 'function' || typeof ajax?.preprocess !== 'function' ||
         !Function.prototype.toString.call(ajax.preprocess).includes('/api/mobileCloud/api/') ||
-        !expectedCompany || String(config?.companyCode ?? '').toLowerCase() !== expectedCompany || !config.cloudConfig?.verEight) return null;
+        !expectedCompany || String(config?.companyCode ?? '').toLowerCase() !== expectedCompany ||
+        op !== 'check-session' && !config.cloudConfig?.verEight) return null;
     return client;
   }
 
@@ -102,12 +103,21 @@ export async function attendanceReadRequest(command, configuredCompanyCode) {
     const personId = config.userInfo?.PersonID;
     if (!id(String(personId))) return login();
     const { cloudConfig } = config;
-    const flags = pick(cloudConfig.verSeven, ['isUsedAccrual', 'isUseNewCalculate']);
-    const workflow = Array.isArray(cloudConfig.verEight.workflowForm) ? cloudConfig.verEight.workflowForm
+    const flags = pick(cloudConfig?.verSeven, ['isUsedAccrual', 'isUseNewCalculate']);
+    const workflow = Array.isArray(cloudConfig?.verEight?.workflowForm) ? cloudConfig.verEight.workflowForm
       .filter(item => validType(item?.FormType)).map(item => pick(item, ['FormType', 'IsUseNewWorkflow'])) : [];
     const read = (method, path, query) => ajax[method](path, query, { noError: true });
     let data;
     switch (op) {
+      case 'check-session': {
+        // Validate the Feishu-backed WE-Time session without retrieving personal forms or attendance records.
+        const session = config.sessionId;
+        if (typeof session !== 'string' || !session.trim()) return login();
+        const result = await read('get', '/v5/History/GetUsingAuthorizedForms', {});
+        if (config.sessionId !== session) return login();
+        if (Array.isArray(result)) data = true;
+        break;
+      }
       case 'form-types': {
         const result = await read('get', '/v5/History/GetUsingAuthorizedForms', {});
         if (Array.isArray(result)) data = result.filter(item => validType(item?.Type)).map(item => pick(item, ['Type']));

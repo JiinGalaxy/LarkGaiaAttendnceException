@@ -1,4 +1,4 @@
-# 飞书盖亚考勤异常处理工具
+# AEOMS 飞书盖亚考勤异常处理工具
 
 开发者 **yinjinalu** · 非飞书或盖雅官方扩展
 
@@ -21,6 +21,8 @@
    例如，地址栏有 `?companyCode=your-company&appid=cli_example123` 时，只把等号后的对应值填入各自的输入框。
 
 5. 点「保存设置」，看到「设置已保存」后点「打开工作台」，再点「连接 WE-Time」。按浏览器提示允许访问 WE-Time，并在需要时完成飞书登录。工作台显示当前考勤周期和「我的异常」列表后，即可开始使用。
+
+打开工作台时，插件先核对飞书登录会话。会话有效时直接读取考勤，会话过期时重新进入飞书认证。
 
 这两项设置保存在当前 Edge 配置文件中，下次连接会沿用。换电脑或换浏览器配置文件后，需要重新填写。
 
@@ -69,8 +71,8 @@ A02 调休单会核对请假开始前一天和结束后一天。任一日期属�
 
 ## 更新方式
 
-- **解压版**：打开工作台会检查 GitHub 是否有新版本，工作台保持打开时每小时再查一次。发现更新后，右上角会出现新版入口。下载 ZIP，解压后用新文件覆盖原安装目录，再到 `edge://extensions` 点「重新加载」。保留原目录路径可继续使用原来的扩展设置。Edge 不会为解压版自动安装更新。
-- **组织管理版**：Release 提供签名 CRX。在 Edge 及组织策略允许的环境中，管理员可按 [Microsoft 的自托管指南](https://learn.microsoft.com/en-us/microsoft-edge/extensions/update/auto-update) 部署。Edge 针对符合其安装条件的扩展，可使用 `releases/update.xml` 检查同一签名的新版。GitHub Releases 提供下载，但当前将 CRX 作为通用二进制文件返回。若要按组策略自托管，请将 CRX 和对应的更新清单部署到企业 HTTPS 服务器，为 CRX 设置 `Content-Type: application/x-chrome-extension`，将清单的 `codebase` 指向该服务器，并通过 Edge 组织策略固定更新清单地址。签名版与旧解压版的扩展 ID 可能不同，首次连接时需重新填写设置。
+- **解压版**：左上角 AEOMS 旁的小版本号显示当前安装版本。工作台打开时检查 GitHub，保持打开时每小时再查一次。发现新版时，版本号旁会亮起提示。点击版本号会检查更新，有新版就直接下载 ZIP。解压并覆盖原安装目录，再到 `edge://extensions` 点「重新加载」。保留原目录即可继续使用已保存的设置。
+- **组织管理版**：Release 提供签名 CRX。在 Edge 及组织策略允许的环境中，管理员可按 [Microsoft 的自托管指南](https://learn.microsoft.com/en-us/microsoft-edge/extensions/update/auto-update) 部署。Edge 可使用 `releases/update.xml` 检查同一签名的新版。浏览器已准备好新版且工作台空闲时，可以点击版本号重新加载扩展。GitHub Releases 提供下载，但当前将 CRX 作为通用二进制文件返回。若要按组策略自托管，请将 CRX 和对应的更新清单部署到企业 HTTPS 服务器，为 CRX 设置 `Content-Type: application/x-chrome-extension`，将清单的 `codebase` 指向该服务器，并通过 Edge 组织策略固定更新清单地址。签名版与旧解压版的扩展 ID 可能不同，首次连接时需重新填写设置。
 
 版本检查只读取 GitHub 上的公开版本号，不上传飞书登录信息、租户配置或考勤数据。
 

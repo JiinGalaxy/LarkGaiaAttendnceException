@@ -132,7 +132,7 @@ async function waitUntil(condition, message) {
 
 async function workbench(t, {
   conflict = false, holdFirstSubmission = false, unverified = false, lockAvailable = true,
-  existingSource = true, hostGranted = true, sourceError, toolbarSource = true, sourceWindowId = 1,
+  existingSource = true, hostGranted = true, sourceError, startupAuthError, startupSourceStatus, toolbarSource = true, sourceWindowId = 1,
   sessionExpiresAfterSubmit = false, initialForms = [], delayAfterSubmit = 0, postWriteFullReadFails = false,
   exceptionRows = exceptions, recomputeExceptionsAfterSubmit = false, postWriteExceptionReadFails = false,
   submittedStatus = 'ACTIVE', loseSubmissionResponse = false, attendancePeriod = period, punchStageError = '',
@@ -243,11 +243,13 @@ async function workbench(t, {
   const urls = new Map([[1, String(location)]]);
   const tabStatuses = new Map();
   if (existingSource) urls.set(2, sourceUrl);
+  if (startupSourceStatus) tabStatuses.set(2, startupSourceStatus);
   const logins = [];
   const tabRemoved = [];
   const tabUpdated = [];
   const authenticatedTabs = new Set();
   const permissionRequests = [];
+  const sessionChecks = [];
   const focusChanges = [];
   const injections = [];
   const tab = id => {
@@ -335,6 +337,12 @@ async function workbench(t, {
           return [{ result: { ok: true, submitted: true, submissionAttempted: true } }];
         }
         if (func.name === 'attendanceReadRequest') {
+          if (args[0]?.op === 'check-session') {
+            assert.equal(world, 'MAIN');
+            sessionChecks.push({ tab: target.tabId, beforeRead: read.length === 0 && attendanceApiCalls.length === 0 });
+            const error = target.tabId === 2 ? startupAuthError || (sourceError === 'LOGIN_REQUIRED' ? sourceError : '') : '';
+            return [{ result: error ? { error, message: '模拟认证状态' } : { ok: true } }];
+          }
           if (!attendanceApi) return [{ result: { error: 'UNAVAILABLE' } }];
           assert.equal(world, 'MAIN');
           const [command] = args;
@@ -589,7 +597,7 @@ async function workbench(t, {
     await waitUntil(() => !byId('refresh').disabled && locks.length > 0, 'batch should leave the running state');
   };
   return {
-    byId, body: document.body, localEntries, focusChanges, formReads, injections, logins, permissionRequests, prepared, punchCorrections,
+    byId, body: document.body, localEntries, focusChanges, formReads, injections, logins, permissionRequests, sessionChecks, prepared, punchCorrections,
     read, readOptions, requests, apiRequests, attendanceApiCalls, rowsAtSubmit, withdrawals, heldReads,
     nativePunchWrites, nativeWithdrawals,
     async sendAttendanceProgress(message, overrides = {}) {
@@ -1754,6 +1762,29 @@ test('a single leave cannot write while the workbench leave lock is held', async
   assert.deepEqual(entry.focusChanges, []);
 });
 
+test('startup verifies a live existing source before loading attendance without opening login', async t => {
+  const entry = await workbench(t, { attendanceApi: true });
+  await entry.whenIdle();
+  assert.deepEqual(entry.sessionChecks, [{ tab: 2, beforeRead: true }]);
+  assert.equal(entry.byId('workbench').hidden, false);
+  assert.deepEqual(entry.logins, []);
+  assert.deepEqual(entry.focusChanges, []);
+});
+
+test('startup leaves connection available without reading for an ambiguous or loading WE-Time session', async t => {
+  for (const setup of [{ startupAuthError: 'UNAVAILABLE' }, { startupSourceStatus: 'loading' }]) {
+    await t.test(JSON.stringify(setup), async child => {
+      const entry = await workbench(child, setup);
+      await entry.whenIdle();
+      assert.deepEqual(entry.steps, []);
+      assert.deepEqual(entry.logins, []);
+      assert.deepEqual(entry.permissionRequests, []);
+      assert.equal(entry.byId('connect').hidden, false);
+      assert.equal(entry.byId('workbench').hidden, true);
+    });
+  }
+});
+
 test('startup opens login in front, then automatically returns to the originating workbench', async t => {
   const entry = await workbench(t, { existingSource: false, toolbarSource: false });
   await entry.whenIdle();
@@ -1786,11 +1817,13 @@ test('a startup LOGIN_REQUIRED report opens official login instead of reusing th
   const entry = await workbench(t, { sourceError: 'LOGIN_REQUIRED' });
   await entry.whenIdle();
   await waitUntil(() => entry.logins.length > 0, 'expected automatic login after session expiry');
+  assert.deepEqual(entry.sessionChecks, [{ tab: 2, beforeRead: true }]);
+  assert.deepEqual(entry.steps, []);
   await entry.navigateLogin(loginLanding, { signedIn: true });
   await waitUntil(() => !entry.byId('workbench').hidden, 'expected automatic workbench refresh after expiry');
   assert.deepEqual(entry.logins, [foregroundLogin]);
   assert.deepEqual(entry.permissionRequests, []);
-  assert.deepEqual(entry.steps, ['read', 'read']);
+  assert.deepEqual(entry.steps, ['read']);
   assert.equal(entry.byId('workbench').hidden, false);
 });
 

@@ -283,8 +283,51 @@ body[data-background-motion="playing"] .workbench-world { animation-play-state: 
   min-height: 64px;
   padding-block: 7px;
 }
-.brand { display: inline-flex; align-items: center; gap: 12px; }
+.brand { position: relative; display: inline-flex; align-items: center; gap: 12px; }
 .brand-wordmark { font: 400 15px/1 var(--display); letter-spacing: .075em; white-space: nowrap; }
+.brand-identity { display: inline-flex; align-items: center; gap: 7px; }
+.brand-version {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted);
+  background: var(--input);
+  font: 500 11px/1 var(--mono);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.brand-version:not(:disabled):hover,
+.brand-version[data-update-available="true"] {
+  color: var(--accent);
+  border-color: var(--control-border);
+}
+.brand-version[data-update-available="true"]::after {
+  content: "";
+  inline-size: 4px;
+  block-size: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.brand-version-status {
+  position: absolute;
+  z-index: 5;
+  inset: calc(100% + 6px) auto auto 0;
+  inline-size: max-content;
+  max-inline-size: min(350px, calc(100vw - 2 * var(--shell-gutter)));
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--ink);
+  background: var(--solid-panel);
+  box-shadow: 0 3px 10px #0005;
+  font-size: 12px;
+}
+@media (pointer: coarse) {
+  .brand-version { min-block-size: 44px; }
+}
 .brand-mark {
   position: relative;
   isolation: isolate;

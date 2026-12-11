@@ -3,10 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>考勤异常工作台</title>
+  <title>AEOMS 考勤异常工作台</title>
   <link rel="stylesheet" href="dashboard.css">
   <script type="module" src="dashboard.mjs"></script>
-  <script type="module" src="extension-update.mjs"></script>
 </head>
 <body class="workspace-shell" data-workbench-theme="bridge" data-background-motion="paused">
   <div class="workbench-background" aria-hidden="true">
@@ -17,12 +16,15 @@
   </div>
   <header class="topbar">
     <div class="topbar-inner">
-      <span class="brand">
+      <div class="brand">
         <span class="brand-mark"><img class="brand-icon" src="icons/calendar-32.png" width="28" height="28" alt=""></span>
-        <span class="brand-wordmark">WE-TIME</span>
-      </span>
+        <span class="brand-identity">
+          <span class="brand-wordmark">AEOMS</span>
+          <button id="extension-update" class="brand-version" type="button" hidden></button>
+        </span>
+        <span id="extension-update-status" class="brand-version-status" role="status" hidden></span>
+      </div>
       <div class="topbar-tools">
-        <a id="extension-update" class="button secondary" target="_blank" rel="noopener noreferrer" hidden></a>
         <a class="button secondary" href="options.html">连接设置</a>
         <label class="theme-control" for="workbench-theme">外观
           <select id="workbench-theme">
@@ -56,7 +58,7 @@
         <p id="period" class="muted" hidden></p>
         <button id="refresh" class="button secondary" type="button" hidden>刷新核对</button>
       </div>
-      <p id="notice" class="notice" role="status">正在读取 WE-Time 的考勤异常和请假表单…</p>
+      <p id="notice" class="notice" role="status">正在核对飞书登录状态…</p>
       <section id="leave-queue" class="panel leave-queue" aria-labelledby="leave-queue-status" hidden>
         <div class="leave-queue-summary">
           <h2><span id="leave-queue-status" role="status"></span></h2>

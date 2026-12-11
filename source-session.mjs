@@ -1,5 +1,6 @@
 import { buildWeTimeLoginUrl, isPunchCorrectionUrl, isTenantWeTimeUrl, isWeTimeUrl } from './routes.mjs';
 import { getTenantSettings } from './tenant-settings.mjs';
+import { attendanceReadRequest } from './attendance-read-transport.mjs';
 
 const originPattern = 'https://feishu30.gaiaworkforce.com/*';
 
@@ -106,6 +107,21 @@ function isLoginHome(url) {
   return isWeTimeUrl(url) && new URL(url).hash.split('?')[0] === '#/dashboard';
 }
 
+export async function checkSourceSession(source) {
+  const unavailable = { error: 'UNAVAILABLE', message: '暂时无法核对飞书登录状态，请点「连接 WE-Time」重新认证。' };
+  const tab = await getSource(source?.id, await getTenantSettings());
+  if (!tab || tab.windowId !== source.windowId) return unavailable;
+  if (tab.status === 'loading') return { error: 'SOURCE_LOADING', message: 'WE-Time 页面仍在加载，加载后请重新连接。' };
+  const timeout = 4000;
+  try {
+    return await waitForSourceResult(runInSource(source, attendanceReadRequest,
+      [{ op: 'check-session', expiresAt: Date.now() + timeout }],
+      { background: true, allowInactiveRead: true, world: 'MAIN' }), timeout, () => unavailable);
+  } catch {
+    return unavailable;
+  }
+}
+
 export async function checkWeTimeLogin() {
   const deadline = Date.now() + 10000;
   while (location.origin === 'https://feishu30.gaiaworkforce.com' && location.pathname === '/' &&
@@ -125,7 +141,9 @@ export async function returnAfterLogin(tabId) {
   const tenant = await getTenantSettings();
   const source = await getSource(tabId, tenant);
   if (!isLoginHome(source?.url) || source.frozen || source.status === 'loading') return null;
-  const [check] = await chrome.scripting.executeScript({ target: { tabId }, func: checkWeTimeLogin, args: [] });
+  const [check] = await waitForSourceResult(chrome.scripting.executeScript({
+    target: { tabId }, func: checkWeTimeLogin, args: [],
+  }), 11000, () => []);
   if (check?.result !== true) return null;
 
   const [dashboard, signedIn] = await Promise.all([chrome.tabs.getCurrent(), getSource(tabId, tenant)]);

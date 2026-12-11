@@ -4,14 +4,17 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 import { attendanceReadRequest } from '../attendance-read-transport.mjs';
 
-function fixture(responses, { hash = '#/dashboard' } = {}) {
+function fixture(responses, { hash = '#/dashboard', sessionId = 'mock-session', cloudSettingsLoaded = true } = {}) {
   const calls = [];
-  const config = { companyCode: tenant.companyCode, sessionId: 'mock-session', userInfo: { PersonID: 'self' },
+  const config = { companyCode: tenant.companyCode, sessionId, userInfo: { PersonID: 'self' },
     cloudConfig: { verSeven: { isUsedAccrual: true, isUseNewCalculate: false }, verEight: { attendanceCycle: '1',
       workflowForm: [{ FormType: 'ExceptionHandlingprocess', IsUseNewWorkflow: true }] }, verNine: { exceptionPeriod: 2 } } };
+  if (!cloudSettingsLoaded) delete config.cloudConfig;
   const capture = (method, route, params) => {
     calls.push({ method, route, params: JSON.parse(JSON.stringify(params)) });
-    return responses[route];
+    const response = responses[route];
+    if (response instanceof Error) throw response;
+    return response;
   };
   const ajax = {
     preprocess() { return '/api/mobileCloud/api/'; },
@@ -42,6 +45,24 @@ function fixture(responses, { hash = '#/dashboard' } = {}) {
     return JSON.parse(JSON.stringify(await run({ expiresAt: Date.now() + 3000, ...command }, tenant.companyCode)));
   } };
 }
+
+test('verifies a non-home WE-Time session with an authorized read and returns no user data', async () => {
+  const route = '/v5/History/GetUsingAuthorizedForms';
+  const site = fixture({ [route]: [{ Type: 'PROCESSLEAVEFORM' }] }, { hash: '#/work', cloudSettingsLoaded: false });
+  assert.deepEqual(await site.call({ op: 'check-session' }), { ok: true, data: true });
+  assert.deepEqual(site.calls, [{ method: 'GET', route, params: {} }]);
+});
+
+test('rejects expired sessions and distinguishes unrecognized responses from confirmed login expiry', async () => {
+  const route = '/v5/History/GetUsingAuthorizedForms';
+  const noSession = fixture({}, { sessionId: '' });
+  assert.equal((await noSession.call({ op: 'check-session' })).error, 'LOGIN_REQUIRED');
+  assert.deepEqual(noSession.calls, []);
+  const unauthorized = fixture({ [route]: Object.assign(new Error('Unauthorized'), { xhr: { status: 401 } }) });
+  assert.equal((await unauthorized.call({ op: 'check-session' })).error, 'LOGIN_REQUIRED');
+  const unknown = fixture({ [route]: { unrelated: true } });
+  assert.equal((await unknown.call({ op: 'check-session' })).error, 'UNAVAILABLE');
+});
 
 test('queries the same signed-in exception cycle and requests its official detail fields', async () => {
   const startDate = '2026-12-01';

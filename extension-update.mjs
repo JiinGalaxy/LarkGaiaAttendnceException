@@ -1,5 +1,8 @@
 const REPOSITORY = "JiinGalaxy/LarkGaiaAttendnceException";
-export const RELEASE_MANIFEST = `https://raw.githubusercontent.com/${REPOSITORY}/main/releases/version.json`;
+const RELEASES = `https://github.com/${REPOSITORY}/releases`;
+const FEED = `https://raw.githubusercontent.com/${REPOSITORY}/main/releases`;
+const NATIVE_UPDATE_MANIFEST = `${FEED}/update.xml`;
+export const RELEASE_MANIFEST = `${FEED}/version.json`;
 const REFRESH_PERIOD = 60 * 60 * 1000;
 
 function versionParts(value) {
@@ -17,38 +20,121 @@ export function availableUpdate(installed, published) {
     if (delta < 0) return null;
     if (delta > 0) {
       const version = published.version;
-      return { version, url: `https://github.com/${REPOSITORY}/releases/tag/v${version}` };
+      return { version, url: `${RELEASES}/tag/v${version}` };
     }
   }
   return null;
 }
 
+async function readPublishedVersion(request) {
+  const response = await request(RELEASE_MANIFEST, {
+    credentials: "omit",
+    redirect: "error",
+    cache: "no-cache",
+    referrerPolicy: "no-referrer",
+    signal: AbortSignal.timeout(6000),
+  });
+  if (!response.ok) throw new Error('Version manifest unavailable');
+  const published = await response.json();
+  if (!versionParts(published?.version)) throw new Error('Invalid published version');
+  return published;
+}
+
 export async function checkForUpdate(installed, request = fetch) {
   try {
-    const response = await request(RELEASE_MANIFEST, {
-      credentials: "omit",
-      redirect: "error",
-      cache: "no-cache",
-      referrerPolicy: "no-referrer",
-      signal: AbortSignal.timeout(6000),
-    });
-    return response.ok ? availableUpdate(installed, await response.json()) : null;
+    return availableUpdate(installed, await readPublishedVersion(request));
   } catch {
     return null;
   }
 }
 
-const updateLink = globalThis.document?.getElementById("extension-update");
-const installed = globalThis.chrome?.runtime?.getManifest?.().version;
-if (updateLink && installed) {
-  async function showUpdate() {
-    const release = await checkForUpdate(installed);
-    if (!release) return;
-    updateLink.href = release.url;
-    updateLink.textContent = `新版 ${release.version}`;
-    updateLink.title = "查看 GitHub 发布；解压版需要手动升级";
-    updateLink.hidden = false;
+async function requestBrowserUpdate(runtime) {
+  let timer;
+  try {
+    return await Promise.race([
+      runtime.requestUpdateCheck(),
+      new Promise(resolve => { timer = setTimeout(resolve, 15000); }),
+    ]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
   }
-  void showUpdate();
-  setInterval(showUpdate, REFRESH_PERIOD);
+}
+
+export function mountExtensionUpdate({ button, status, reloadWhenIdle,
+  runtime = globalThis.chrome?.runtime, tabs = globalThis.chrome?.tabs, request = globalThis.fetch }) {
+  const manifest = runtime?.getManifest?.();
+  const installed = manifest?.version;
+  if (!button || !status || !versionParts(installed)) return;
+
+  const browserManaged = manifest.update_url === NATIVE_UPDATE_MANIFEST;
+  let publishedRelease;
+  let browserReady;
+  let feedCheck;
+
+  button.textContent = `v${installed}`;
+  button.hidden = false;
+
+  function badge() {
+    const update = browserReady || publishedRelease;
+    button.dataset.updateAvailable = String(Boolean(update));
+    button.title = update ? `升级到 v${update.version}` : '检查更新';
+    button.setAttribute('aria-label', `当前版本 v${installed}，${button.title}`);
+  }
+
+  function showStatus(message) {
+    status.textContent = message;
+    status.hidden = false;
+  }
+
+  function checkFeed() {
+    feedCheck ??= readPublishedVersion(request).then(published => {
+      publishedRelease = availableUpdate(installed, published);
+      badge();
+      return true;
+    }, () => false).finally(() => { feedCheck = undefined; });
+    return feedCheck;
+  }
+
+  function setBrowserReady(details) {
+    const newer = availableUpdate(browserReady?.version || installed, details);
+    if (newer) {
+      browserReady = newer;
+      badge();
+    }
+  }
+
+  if (browserManaged) runtime.onUpdateAvailable?.addListener(setBrowserReady);
+
+  button.addEventListener('click', async () => {
+    if (button.disabled) return;
+    button.disabled = true;
+    let reloading = false;
+    showStatus('正在检查更新…');
+    try {
+      const checked = browserReady || await checkFeed();
+      if (!browserReady && browserManaged && publishedRelease && runtime.requestUpdateCheck) {
+        const ready = await requestBrowserUpdate(runtime);
+        if (ready?.status === 'update_available') setBrowserReady(ready);
+      }
+      if (browserReady) {
+        reloading = Boolean(await reloadWhenIdle?.(browserReady.version));
+        showStatus(reloading ? `正在安装 v${browserReady.version}…` : `v${browserReady.version} 已就绪，请在当前操作完成后再点击升级。`);
+      } else if (publishedRelease) {
+        await tabs.create({ url: `${RELEASES}/download/v${publishedRelease.version}/LarkGaiaAttendnceException.zip` });
+        showStatus(`已打开 v${publishedRelease.version} 的下载。解压后覆盖原目录，再在扩展管理页重新加载。`);
+      } else {
+        showStatus(checked ? '当前已是最新版本。' : '暂时无法检查更新，请重试。');
+      }
+    } catch {
+      showStatus('暂时无法完成更新，请重试。');
+    } finally {
+      button.disabled = reloading;
+    }
+  });
+
+  badge();
+  void checkFeed();
+  setInterval(checkFeed, REFRESH_PERIOD);
 }

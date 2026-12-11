@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "飞书盖亚考勤异常处理工具",
-  "version": "0.5.2",
-  "version_name": "beta 0.5.2",
+  "name": "AEOMS 飞书盖亚考勤异常处理工具",
+  "version": "0.5.3",
+  "version_name": "beta 0.5.3",
   "description": "核对 WE-Time 考勤异常，支持单笔补卡、批量请假和逐笔审批。开发者 yinjinalu。",
   "permissions": [
     "activeTab",
@@ -19,7 +19,7 @@
     "128": "icons/calendar-128.png"
   },
   "action": {
-    "default_title": "打开 WE-Time 考勤工作台",
+    "default_title": "打开 AEOMS 考勤工作台",
     "default_icon": {
       "16": "icons/calendar-16.png",
       "24": "icons/calendar-24.png",

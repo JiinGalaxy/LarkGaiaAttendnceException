@@ -11,7 +11,7 @@ import { punchSubmitApi } from './punch-submit-api.mjs';
 import { stageWithdrawal } from './withdraw-page.mjs';
 import { withdrawLeaveApi } from './withdraw-api-transport.mjs';
 import {
-  findSource, hasSourceAccess, openLogin, requestSourceAccess, returnAfterLogin, runInSource,
+  checkSourceSession, findSource, hasSourceAccess, openLogin, requestSourceAccess, returnAfterLogin, runInSource,
   waitForSourceResult, watchSourceMessages,
 } from './source-session.mjs';
 import { createProgressCard, element } from './progress-card.mjs';
@@ -22,6 +22,7 @@ import {
 } from './we-time-model.mjs';
 import { createApprovalPanel } from './approval-panel.mjs';
 import { createAttendanceCalendar } from './attendance-calendar.mjs';
+import { mountExtensionUpdate } from './extension-update.mjs';
 
 const byId = id => document.getElementById(id);
 const views = ['attendance', 'approval'];
@@ -87,6 +88,7 @@ const sources = new URLSearchParams(location.search).getAll('source');
 const validSource = sources.length === 1 && /^[1-9]\d*$/.test(sources[0]) && Number.isSafeInteger(Number(sources[0]));
 const connectMessage = '请先通过飞书连接 WE-Time。';
 const loginMessage = '请在飞书页面完成认证，工作台会自动切回并读取记录。';
+const verifyLoginMessage = '正在核对飞书登录状态…';
 let activeView = 'attendance';
 let preferredTabId = validSource ? Number(sources[0]) : null;
 let connectedTabId = null;
@@ -168,7 +170,7 @@ function showConnect(message = connectMessage, signInRequired = false) {
 
 async function findCurrentSource() {
   tenantConfigured = Boolean(await getTenantSettings());
-  const source = tenantConfigured ? await findSource(preferredTabId) : null;
+  const source = tenantConfigured && !mustSignIn ? await findSource(preferredTabId) : null;
   if (!source || (awaitingLogin !== null && source.id !== awaitingLogin)) return null;
   preferredTabId = source.id;
   return source;
@@ -866,9 +868,21 @@ async function beginLogin() {
 }
 
 async function tryStartupLogin(autoConnect) {
-  if (!autoConnect || awaitingLogin !== null || !await hasSourceAccess()) return false;
+  if (!autoConnect || awaitingLogin !== null || document.visibilityState !== 'visible' || !await hasSourceAccess()) return false;
   await beginLogin();
   return true;
+}
+
+function canReconnectAfterCheck(result) {
+  return !['DRAFT_OPEN', 'SOURCE_LOADING', 'SOURCE_SLEEPING'].includes(result?.error);
+}
+
+function showSessionCheckFailure(result) {
+  const expired = result?.error === 'LOGIN_REQUIRED';
+  const canReconnect = canReconnectAfterCheck(result);
+  showConnect(expired ? '飞书登录已失效，请重新连接 WE-Time。' : canReconnect
+    ? '暂时无法核对飞书登录状态，请点「连接 WE-Time」重新认证。'
+    : result.message, canReconnect);
 }
 
 async function finishPendingLogin() {
@@ -942,7 +956,7 @@ async function refresh({ autoConnect = false, refreshForms = false } = {}) {
   if (awaitingLogin !== null) return finishPendingLogin();
   setBusy(true);
   clearResults();
-  notify('正在核对本人的考勤异常和处理单据…');
+  notify(verifyLoginMessage);
   let progress;
   try {
     const source = await findCurrentSource();
@@ -953,6 +967,15 @@ async function refresh({ autoConnect = false, refreshForms = false } = {}) {
       return;
     }
     ui.refresh.hidden = false;
+    if (source.id !== connectedTabId) {
+      const session = await checkSourceSession(source);
+      if (session?.ok !== true) {
+        if (session?.error === 'LOGIN_REQUIRED' && await tryStartupLogin(autoConnect)) return;
+        showSessionCheckFailure(session);
+        return;
+      }
+    }
+    notify('正在核对本人的考勤异常和处理单据…');
     progress = watchAttendanceProgress(source);
     let result;
     try {
@@ -996,10 +1019,19 @@ async function connect() {
     }
     const source = mustSignIn ? null : await findSource(preferredTabId);
     if (source) {
-      preferredTabId = source.id;
-      setBusy(false);
-      await refreshCurrent();
-      return;
+      notifyCurrent(verifyLoginMessage);
+      const session = await checkSourceSession(source);
+      if (session?.ok === true) {
+        preferredTabId = source.id;
+        onConnected(source);
+        setBusy(false);
+        await refreshCurrent();
+        return;
+      }
+      if (!canReconnectAfterCheck(session)) {
+        showSessionCheckFailure(session);
+        return;
+      }
     }
     await beginLogin();
   } catch {
@@ -1981,8 +2013,28 @@ function setupBackgroundMotion() {
   update();
 }
 
+async function reloadExtensionWhenIdle() {
+  const idle = () => !busy && awaitingLogin === null && !ui.dialog.open &&
+    !ui.calendarBatchDialog.open && !byId('approval-dialog').open;
+  if (!idle() || !navigator.locks || typeof chrome.runtime.reload !== 'function') return false;
+  const options = { ifAvailable: true };
+  return navigator.locks.request('we-time-batch-leave', options, async leaveLock => {
+    if (!leaveLock) return false;
+    return navigator.locks.request('we-time-batch-approval', options, approvalLock => {
+      if (!approvalLock || !idle()) return false;
+      chrome.runtime.reload();
+      return true;
+    });
+  });
+}
+
 setupWorkbenchTheme();
 setupBackgroundMotion();
+mountExtensionUpdate({
+  button: byId('extension-update'),
+  status: byId('extension-update-status'),
+  reloadWhenIdle: reloadExtensionWhenIdle,
+});
 chrome.storage.onChanged?.addListener((changes, area) => {
   const change = changes[tenantSettingsKey];
   if (area !== 'local' || !change) return;
