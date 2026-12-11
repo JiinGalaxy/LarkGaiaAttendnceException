@@ -46,10 +46,15 @@ const ui = {
   inspectorValues: byId('document-inspector-values'),
   inspectorClose: byId('document-inspector-close'),
   selectAll: byId('leave-select-all'),
+  calendarSelectAll: byId('calendar-leave-select-all'),
   batchCount: byId('leave-batch-count'),
   batchKind: byId('leave-batch-kind'),
   batchDescription: byId('batch-leave-description'),
   batchStart: byId('leave-batch-start'),
+  calendarBatchDialog: byId('calendar-batch-dialog'),
+  calendarBatchSummary: byId('calendar-batch-summary'),
+  calendarBatchCancel: byId('calendar-batch-cancel'),
+  calendarBatchConfirm: byId('calendar-batch-confirm'),
   batchPanel: byId('leave-queue'),
   batchStatus: byId('leave-queue-status'),
   batchDetail: byId('leave-queue-detail'),
@@ -94,6 +99,7 @@ let busy = false;
 let tenantConfigured = false;
 let requiresRefresh = false;
 let pending = null;
+let calendarBatchReview = null;
 let attendanceSnapshot = null;
 let activeBatch = null;
 let displayedBatch = null;
@@ -358,9 +364,9 @@ function applyCell(row, tabId, forms) {
   return cell;
 }
 
-function createPunchAction(row, time, tabId, label = '打卡异常申请') {
+function createPunchAction(row, time, tabId, label = '打卡异常申请', { calendarSlot = false } = {}) {
   const action = button(`${label} ${time}`, 'secondary compact punch-correction-action',
-    () => review({ operation: 'punch', row, time, tabId }));
+    () => review({ operation: 'punch', row, time, tabId, calendarSlot: calendarSlot ? { date: row.date, time } : undefined }));
   const outcome = punchOutcomes.get(punchKey(tabId, row.date, time));
   if (outcome) {
     action.textContent = `${outcome.label} ${time}`;
@@ -539,16 +545,22 @@ function schedulePunchRecheck(source, submission, index = 0) {
   }, delay);
 }
 
-async function dispatchPunch(source, { row, time, description }, onDispatch) {
+function punchLeaveConflict(row, time, forms, slot) {
+  if (slot) return hasCalendarSlotLeave(slot, forms) ? '已有审核中或已通过的请假单' : '';
+  return hasPendingLeaveForPunch(row, time, forms) ? '已有审核中的请假单' : '';
+}
+
+async function dispatchPunch(source, { row, time, description, calendarSlot }, onDispatch) {
   const { date } = row;
   const tabId = source.id;
   const key = punchKey(tabId, date, time);
   const before = await readPunchRecords(source, date, Date.now() + 25_000, { includeLeaveForms: true });
   if (!Array.isArray(before.forms)) return { message: '未能核对该时段的请假单，请刷新后重试。' };
-  if (hasPendingLeaveForPunch(row, time, before.forms)) {
+  const conflict = punchLeaveConflict(row, time, before.forms, calendarSlot);
+  if (conflict) {
     return {
       state: 'leave-pending', forms: before.forms, formCount: before.formCount,
-      message: `${date} ${time} 所在时段已有审核中的请假单。`,
+      message: `${date} ${time} 所在时段${conflict}。`,
     };
   }
   if (matchingPunch(before.punchForms, date, time).length) {
@@ -589,15 +601,16 @@ async function dispatchPunch(source, { row, time, description }, onDispatch) {
   return { submission, message: receipt?.message };
 }
 
-async function submitPunchCorrection({ row, time, tabId }) {
+async function submitPunchCorrection({ row, time, tabId, calendarSlot }) {
   if (!ui.dialog.open) return;
   if (snapshotTabId !== tabId || !attendanceSnapshot?.rows.includes(row) || !punchCorrectionTimes(row).includes(time)) {
     ui.actionHelp.textContent = '这条异常已变化。请返回列表重新选择。';
     ui.confirm.disabled = true;
     return;
   }
-  if (hasPendingLeaveForPunch(row, time, attendanceSnapshot.result.forms)) {
-    ui.actionHelp.textContent = '该时段已有审核中的请假单。';
+  const conflict = punchLeaveConflict(row, time, attendanceSnapshot.result.forms, calendarSlot);
+  if (conflict) {
+    ui.actionHelp.textContent = `该时段${conflict}。`;
     ui.confirm.disabled = true;
     return;
   }
@@ -618,7 +631,7 @@ async function submitPunchCorrection({ row, time, tabId }) {
       const source = await findSource(tabId);
       if (source?.id !== tabId) return { message: '原 WE-Time 标签页不可用，请返回列表刷新后重试。' };
       const snapshot = attendanceSnapshot;
-      const decision = await dispatchPunch(source, { row, time, description }, () => {
+      const decision = await dispatchPunch(source, { row, time, description, calendarSlot }, () => {
         ui.actionHelp.textContent = '正在后台提交补卡申请…';
       });
       if (decision.state === 'existing' || decision.state === 'leave-pending') {
@@ -669,23 +682,57 @@ async function submitPunchCorrection({ row, time, tabId }) {
   }
 }
 
-function syncLeaveSelection() {
-  const checkboxes = attendanceControls('.leave-select-row');
-  const eligibleCount = new Set(checkboxes.filter(checkbox => checkbox.dataset.eligible === 'true')
-    .map(checkbox => checkbox.value)).size;
-  const locked = busy || requiresRefresh;
+function calendarVisible() {
+  return document.body.dataset.workbenchTheme === 'minimal';
+}
+
+function leaveChoices(calendar) {
+  const container = calendar ? ui.calendarRows : ui.rows;
+  const rows = new Map(calendar ? (attendanceSnapshot?.rows ?? []).map(row => [row.id, row]) : []);
+  const checkboxes = container.querySelectorAll('.leave-select-row');
+  const entries = new Map();
+  const kind = ui.batchKind.value;
   for (const checkbox of checkboxes) {
-    const eligible = checkbox.dataset.eligible === 'true';
-    checkbox.disabled = locked || !eligible;
-    checkbox.checked = eligible && selectedRows.has(checkbox.value);
+    const id = checkbox.value;
+    if (checkbox.dataset.eligible !== 'true' || entries.has(id)) continue;
+    if (!calendar) {
+      entries.set(id, { checkbox });
+      continue;
+    }
+    const { calendarDate: date, calendarTime: time, calendarFullShift } = checkbox.dataset;
+    const row = rows.get(id);
+    if (!row || row.date !== date || (time !== '09:00' && time !== '18:00')) continue;
+    const slot = { date, time, fullShift: calendarFullShift === 'true' };
+    const plan = planLeavePeriod(row, kind);
+    if (!plan || (!slot.fullShift && !calendarPlanFromTimes(slot, kind, plan))) continue;
+    entries.set(id, { checkbox, calendarSlot: slot });
   }
-  ui.selectAll.disabled = locked || !eligibleCount;
-  ui.selectAll.checked = eligibleCount > 0 && selectedRows.size === eligibleCount;
-  ui.selectAll.indeterminate = selectedRows.size > 0 && selectedRows.size < eligibleCount;
-  ui.batchKind.disabled = locked || !eligibleCount;
-  ui.batchDescription.disabled = locked || !eligibleCount;
-  ui.batchStart.disabled = locked || !selectedRows.size;
-  ui.batchCount.textContent = `已选 ${selectedRows.size} 条异常`;
+  return { checkboxes, entries };
+}
+
+function syncLeaveSelection() {
+  const locked = busy || requiresRefresh;
+  const syncView = (selectAll, calendar) => {
+    const { checkboxes, entries } = leaveChoices(calendar);
+    let count = 0;
+    for (const checkbox of checkboxes) {
+      const eligible = entries.get(checkbox.value)?.checkbox === checkbox;
+      checkbox.disabled = locked || !eligible;
+      checkbox.checked = eligible && selectedRows.has(checkbox.value);
+      if (checkbox.checked) count++;
+    }
+    selectAll.disabled = locked || entries.size === 0;
+    selectAll.checked = entries.size > 0 && count === entries.size;
+    selectAll.indeterminate = count > 0 && count < entries.size;
+    return { eligible: entries.size, canChoose: checkboxes.some(checkbox => checkbox.dataset.eligible === 'true'), count };
+  };
+  const list = syncView(ui.selectAll, false);
+  const calendar = syncView(ui.calendarSelectAll, true);
+  const { eligible, canChoose, count } = calendarVisible() ? calendar : list;
+  ui.batchKind.disabled = locked || !canChoose;
+  ui.batchDescription.disabled = locked || !eligible;
+  ui.batchStart.disabled = locked || count === 0;
+  ui.batchCount.textContent = `已选 ${count} 条异常`;
 }
 
 function selectRow(row, { showShiftLeave = true } = {}) {
@@ -698,7 +745,7 @@ function selectRow(row, { showShiftLeave = true } = {}) {
     : displayInterval(row.start, row.end, row.date);
   checkbox.setAttribute('aria-label', `选择 ${row.date} ${time} ${row.types.join('、')}`);
   checkbox.addEventListener('change', () => {
-    if (busy || requiresRefresh || !row.canApply) return;
+    if (busy || requiresRefresh || checkbox.disabled || !row.canApply) return;
     if (checkbox.checked) selectedRows.add(row.id);
     else selectedRows.delete(row.id);
     syncLeaveSelection();
@@ -714,13 +761,13 @@ function anomalyTime(row, { showShiftLeave = true } = {}) {
 }
 
 function syncAttendanceLayout() {
-  const calendarVisible = document.body.dataset.workbenchTheme === 'minimal';
+  const showCalendar = calendarVisible();
   const hasRows = ui.rows.children.length > 0;
-  ui.attendanceList.hidden = calendarVisible;
-  ui.attendanceCalendar.hidden = !calendarVisible;
-  ui.empty.hidden = calendarVisible || hasRows;
-  ui.table.hidden = !calendarVisible && !hasRows;
-  if (calendarVisible && !ui.inspector.hidden) closeDocumentInspector();
+  ui.attendanceList.hidden = showCalendar;
+  ui.attendanceCalendar.hidden = !showCalendar;
+  ui.empty.hidden = showCalendar || hasRows;
+  ui.table.hidden = !showCalendar && !hasRows;
+  if (showCalendar && !ui.inspector.hidden) closeDocumentInspector();
 }
 
 function snapshotOf(result) {
@@ -1040,7 +1087,7 @@ function updateApplicationPreview() {
 }
 
 function review(command) {
-  if (busy || requiresRefresh || snapshotTabId === null || ui.dialog.open) return;
+  if (busy || requiresRefresh || snapshotTabId === null || ui.dialog.open || ui.calendarBatchDialog.open) return;
   const isApply = command.operation === 'apply';
   const isPunch = command.operation === 'punch';
   const slot = command.calendarSlot;
@@ -1672,8 +1719,20 @@ async function runLeaveRequests({ entries, description, kind, tabId, period, sin
   }
 }
 
+function leaveBatchEntries(kind, calendar) {
+  const choices = leaveChoices(calendar).entries;
+  return attendanceSnapshot.rows.filter(row => row.canApply && selectedRows.has(row.id) && choices.has(row.id))
+    .map(row => ({ row, plan: planLeavePeriod(row, kind), calendarSlot: choices.get(row.id).calendarSlot }));
+}
+
+function dismissCalendarBatch() {
+  calendarBatchReview = null;
+  ui.calendarBatchDialog.close();
+}
+
 async function startLeaveBatch() {
-  if (busy || requiresRefresh || snapshotTabId === null || !attendanceSnapshot || ui.dialog.open) return;
+  if (busy || requiresRefresh || snapshotTabId === null || !attendanceSnapshot ||
+      ui.dialog.open || ui.calendarBatchDialog.open) return;
   const kind = ui.batchKind.value;
   if (!Object.hasOwn(leaveKinds, kind)) return;
   const description = ui.batchDescription.value.trim();
@@ -1681,11 +1740,41 @@ async function startLeaveBatch() {
     notify('请假说明最多 200 字。', 'warning');
     return;
   }
-  const { rows, result: { period } } = attendanceSnapshot;
-  const entries = rows.filter(row => row.canApply && selectedRows.has(row.id))
-    .map(row => ({ row, plan: planLeavePeriod(row, kind) }));
+  const calendar = calendarVisible();
+  const entries = leaveBatchEntries(kind, calendar);
   if (!entries.length) return;
-  return runLeaveRequests({ entries, description, kind, tabId: snapshotTabId, period });
+  const batch = { entries, description, kind, tabId: snapshotTabId, period: attendanceSnapshot.result.period };
+  if (!calendar) return runLeaveRequests(batch);
+
+  calendarBatchReview = { snapshot: attendanceSnapshot, batch };
+  ui.calendarBatchSummary.textContent = [
+    `共 ${entries.length} 条 · ${leaveKinds[kind]}`,
+    `请假说明 ${description || '按每笔时长填写'}`,
+    ...entries.map(({ plan }) => displayInterval(plan.start, plan.end)),
+  ].join('\n');
+  ui.calendarBatchDialog.showModal();
+}
+
+async function confirmCalendarBatch() {
+  const reviewed = calendarBatchReview;
+  if (!reviewed || !ui.calendarBatchDialog.open || busy || requiresRefresh) return;
+  dismissCalendarBatch();
+  const { snapshot, batch } = reviewed;
+  if (snapshot !== attendanceSnapshot || snapshotTabId !== batch.tabId || !calendarVisible() ||
+      batch.kind !== ui.batchKind.value || batch.description !== ui.batchDescription.value.trim()) {
+    notify('批量请假内容已变化，请重新核对。', 'warning');
+    return;
+  }
+  const current = leaveBatchEntries(batch.kind, true);
+  if (current.length !== batch.entries.length || !current.every(({ row, plan, calendarSlot }, index) => {
+    const entry = batch.entries[index];
+    return row === entry.row && samePeriod(plan, entry.plan) &&
+      calendarSlot.time === entry.calendarSlot.time && calendarSlot.fullShift === entry.calendarSlot.fullShift;
+  })) {
+    notify('所选异常已变化，请重新核对批量请假。', 'warning');
+    return;
+  }
+  return runLeaveRequests(batch);
 }
 
 async function submitWithdrawal(command, tabId) {
@@ -1852,6 +1941,7 @@ function setupWorkbenchTheme() {
     ui.workbenchTheme.value = theme;
     updateTabOrientation();
     syncAttendanceLayout();
+    syncLeaveSelection();
     return theme;
   };
   let saved;
@@ -1910,15 +2000,23 @@ ui.refresh.addEventListener('click', () => {
   hideLeaveProgress();
   return refresh({ refreshForms: true });
 });
-ui.selectAll.addEventListener('change', () => {
-  if (busy || requiresRefresh || !attendanceSnapshot) return;
-  selectedRows.clear();
-  if (ui.selectAll.checked) {
-    for (const row of attendanceSnapshot.rows) if (row.canApply) selectedRows.add(row.id);
-  }
-  syncLeaveSelection();
-});
+for (const [control, calendar] of [[ui.selectAll, false], [ui.calendarSelectAll, true]]) {
+  control.addEventListener('change', () => {
+    if (busy || requiresRefresh || !attendanceSnapshot || calendarVisible() !== calendar) return;
+    selectedRows.clear();
+    if (control.checked) {
+      for (const id of leaveChoices(calendar).entries.keys()) selectedRows.add(id);
+    }
+    syncLeaveSelection();
+  });
+}
+ui.batchKind.addEventListener('change', syncLeaveSelection);
 ui.batchStart.addEventListener('click', startLeaveBatch);
+ui.calendarBatchCancel.addEventListener('click', dismissCalendarBatch);
+ui.calendarBatchConfirm.addEventListener('click', confirmCalendarBatch);
+ui.calendarBatchDialog.addEventListener('close', () => {
+  if (!ui.calendarBatchDialog.open) calendarBatchReview = null;
+});
 ui.batchStop.addEventListener('click', () => {
   if (!activeBatch) return;
   activeBatch.stop = true;

@@ -366,6 +366,9 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
       checkbox.checked = selected.has(checkbox.value);
       checkbox.disabled = locked || stillChecking.has(checkbox.value);
     }
+    for (const button of ui.rows.querySelectorAll('button.approval-record-action')) {
+      button.disabled = locked || stillChecking.has(button.value);
+    }
   }
 
   function reset() {
@@ -422,9 +425,11 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
         period.append(element('p', '相邻休假日 ' + holidays.map(({ date, name }) => `${date} ${name}`).join('、'),
           'approval-holiday-reminder'));
       }
+      const actions = element('td');
+      actions.append(recordActions(item));
       row.append(choose, request, element('td', item.applicant),
         period,
-        detailCell(item.detailReason ?? item.reason), detailCell(item.detailDescription ?? item.description));
+        detailCell(item.detailReason ?? item.reason), detailCell(item.detailDescription ?? item.description), actions);
       ui.rows.append(row);
     }
     ui.records.hidden = !items.length;
@@ -494,18 +499,41 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
     }
   }
 
-  function review(decision) {
-    if (isQueueLocked() || !sourceTabId || !selected.size || ui.dialog.open) return;
-    const records = items.filter(item => selected.has(item.id) && !stillChecking.has(item.id));
+  function recordActions(item) {
+    const actions = element('div', '', 'actions approval-row-actions');
+    const label = recordLabel(item);
+    for (const [decision, text, style] of [['agree', '同意', 'primary'], ['reject', '驳回', 'secondary']]) {
+      const button = element('button', text, 'button compact approval-record-action ' + style);
+      button.type = 'button';
+      button.value = item.id;
+      button.setAttribute('aria-label', text + ' ' + label);
+      button.addEventListener('click', () => review(decision, item.id));
+      actions.append(button);
+    }
+    return actions;
+  }
+
+  function review(decision, itemId) {
+    if (isQueueLocked() || !sourceTabId || ui.dialog.open) return;
+    const single = itemId !== undefined;
+    const records = items.filter(item => !stillChecking.has(item.id) &&
+      (single ? item.id === itemId : selected.has(item.id)));
     if (!records.length) return;
     const agree = decision === 'agree';
+    const action = agree ? '同意' : '驳回';
     pending = { decision, records, sourceTabId };
-    ui.title.textContent = agree ? '核对批量同意' : '核对批量驳回';
-    ui.confirm.textContent = agree ? '逐条提交同意' : '逐条提交驳回';
-    ui.help.textContent = agree
-      ? '工作台逐条提交。收到成功回执就继续，整批结束后统一刷新待办。需要填写意见时使用「同意」，也会按 WE-Time 设置采用默认意见。'
-      : '确认后，工作台将按下方意见逐条提交驳回，整批结束后统一刷新待办。';
-    ui.previewCount.textContent = '已选 ' + records.length + ' 张单据';
+    ui.title.textContent = (single ? '核对' : '核对批量') + action;
+    ui.confirm.textContent = (single ? '确认' : '逐条提交') + action;
+    if (single) {
+      ui.help.textContent = agree
+        ? '确认后同意这张单据，并刷新待办。'
+        : '确认后按下方意见驳回这张单据，并刷新待办。';
+    } else {
+      ui.help.textContent = agree
+        ? '工作台逐条提交。收到成功回执就继续，整批结束后统一刷新待办。需要填写意见时使用「同意」，也会按 WE-Time 设置采用默认意见。'
+        : '确认后，工作台将按下方意见逐条提交驳回，整批结束后统一刷新待办。';
+    }
+    ui.previewCount.textContent = single ? '本次处理 1 张单据' : '已选 ' + records.length + ' 张单据';
     ui.preview.replaceChildren(...records.map(item => element('li', recordLabel(item))));
     ui.opinion.readOnly = agree;
     ui.opinion.value = agree ? '同意' : '不同意';

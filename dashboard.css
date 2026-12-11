@@ -723,11 +723,13 @@ td { border-top: 1px solid var(--divider); overflow-wrap: anywhere; }
   border-bottom: 1px solid var(--divider);
 }
 .approval-toolbar .actions { margin-inline-start: auto; }
-.approval-table { min-width: 780px; }
+.approval-table { min-width: 860px; }
 .approval-table th:first-child { width: 1%; white-space: nowrap; }
 .approval-table th:nth-child(4) { width: 23%; }
 .approval-table th:nth-child(5) { width: 15%; }
-.approval-table th:last-child { width: 29%; }
+.approval-table th:nth-child(6) { width: 25%; }
+.approval-table th:last-child { width: 1%; white-space: nowrap; }
+.approval-row-actions { flex-wrap: nowrap; }
 .approval-detail { white-space: pre-wrap; }
 .approval-table td p { margin-top: 3px; }
 table.approval-table tbody tr.approval-holiday-row > td { background-color: #782d455e; }
@@ -741,34 +743,73 @@ table.approval-table tbody tr.approval-holiday-row > td:first-child { box-shadow
   overscroll-behavior-inline: contain;
   scrollbar-color: var(--control-border) var(--input);
 }
-.attendance-calendar {
-  --calendar-date-size: 30px;
-  min-width: 819px;
-  table-layout: fixed;
-  border-collapse: separate;
-  border-spacing: 0;
+#table-area {
+  --calendar-min-width: 819px;
+  --calendar-column-gap: 8px;
 }
-.attendance-calendar th {
-  padding: 8px;
+.calendar-select-all, .calendar-weekday-viewport { display: none; }
+[data-workbench-theme="minimal"] .calendar-sticky {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 3;
+  background: var(--solid-panel);
+  box-shadow: 0 4px 10px #080c1438;
+}
+[data-workbench-theme="minimal"] .leave-batch-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+[data-workbench-theme="minimal"] .calendar-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.calendar-select-all input { margin: 0; }
+[data-workbench-theme="minimal"] .calendar-weekday-viewport {
+  display: block;
+  overflow: clip;
+  border-bottom: 1px solid var(--divider);
+}
+.calendar-weekday-axis {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--calendar-column-gap);
+  min-inline-size: var(--calendar-min-width);
+  padding: 7px var(--calendar-column-gap) 8px;
   color: var(--muted);
   text-align: center;
   font-size: 12px;
-  font-weight: 550;
+  transform: translateX(var(--calendar-weekday-offset, 0px));
+}
+.attendance-calendar {
+  --calendar-date-size: 40px;
+  min-width: var(--calendar-min-width);
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: var(--calendar-column-gap) 10px;
+}
+.attendance-calendar thead {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .attendance-calendar .calendar-day {
   padding: 0;
-  border-inline-end: 1px solid var(--divider);
+  border: 1px solid #3c4659;
+  border-radius: 7px;
   vertical-align: top;
   background: var(--solid-panel);
 }
-.attendance-calendar .calendar-day:last-child { border-inline-end: 0; }
-.attendance-calendar .calendar-outside,
-.attendance-calendar .calendar-day:has(> .calendar-outside) { background: var(--input); }
 .attendance-calendar .calendar-day:has(input:checked) {
-  box-shadow: inset 2px 0 var(--accent);
+  border-color: #8ca7d2;
 }
-.calendar-outside .calendar-date,
-.calendar-date.calendar-outside { color: var(--muted); }
 .calendar-day-heading {
   position: relative;
   display: flex;
@@ -776,45 +817,58 @@ table.approval-table tbody tr.approval-holiday-row > td:first-child { box-shadow
   justify-content: space-between;
   gap: 4px;
   block-size: var(--calendar-date-size);
-  padding-inline: 7px;
+  padding-inline: 9px;
+  border-radius: 6px 6px 0 0;
+  color: #f1f5ff;
+  background: #252e3f;
 }
+.calendar-weekend .calendar-day-heading { background: #202836; }
+.calendar-outside .calendar-day-heading { color: var(--muted); background: #1d232d; }
+.calendar-outside .calendar-slot { opacity: .55; }
 .calendar-date {
+  font-size: 22px;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: 650;
+  line-height: 1;
   white-space: nowrap;
 }
-.calendar-date[aria-current="date"] { color: var(--accent); }
-.calendar-unclassified summary {
-  color: var(--muted);
-  font-size: 11px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.calendar-unclassified-content {
-  position: absolute;
-  z-index: 1;
-  inset: 100% 0 auto;
-  display: grid;
-  gap: 4px;
-  padding: 6px;
-  border: 1px solid var(--control-border);
-  background: var(--solid-panel);
-}
+.calendar-date[aria-current="date"] { color: #abc8fa; }
 .calendar-slot {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 18px minmax(max(106px, var(--calendar-slot-content-size, 0px)), max-content);
+  grid-template-rows: minmax(16px, auto) minmax(max(80px, var(--calendar-slot-content-size, 0px)), max-content);
   gap: 4px;
-  padding: 5px 5px 4px;
+  padding: 7px 6px 5px;
   border-top: 1px solid var(--divider);
+  border-inline-start: 2px solid transparent;
+}
+.calendar-slot-morning {
+  color: #cbdbfb;
+  background: #202633;
+  border-inline-start-color: #718ab7;
+}
+.calendar-slot-afternoon {
+  color: #b7d9d5;
+  background: #1e292f;
+  border-inline-start-color: #61948d;
+  border-radius: 0 0 6px 6px;
 }
 .calendar-slot-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 5px;
   padding-inline: 2px;
-  color: var(--muted);
   font-size: 11px;
+  font-weight: 640;
   line-height: 1.4;
+}
+.calendar-slot-clock {
+  color: var(--muted);
+  font: 500 11px/1.4 var(--mono);
   white-space: nowrap;
 }
+.calendar-slot-empty { padding-inline: 2px; font-size: 11px; }
 .calendar-slot-content {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -857,6 +911,7 @@ table.approval-table tbody tr.approval-holiday-row > td:first-child { box-shadow
 .calendar-entry:has(input:checked) { background: var(--selection); }
 .calendar-entry input { flex: none; margin: 1px 0 0; }
 .calendar-entry-text { display: grid; gap: 2px; min-inline-size: 0; }
+.calendar-anomaly-type { color: #ffcf88; }
 .calendar-entry-text .muted { font-size: 11px; }
 .calendar-leave:not(:disabled):hover { border-color: var(--accent); }
 .calendar-leave.calendar-leave-pending {
@@ -989,7 +1044,7 @@ table.approval-table tbody tr.approval-holiday-row > td:first-child { box-shadow
 .status-COMPLETED { color: #b0f5d5; background: #1e463e; }
 .status-REJECT { color: #ffc5d3; background: #583047; }
 
-#action-dialog, #approval-dialog, #leave-history-dialog {
+#action-dialog, #approval-dialog, #leave-history-dialog, #calendar-batch-dialog {
   width: min(440px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
   padding: 22px;
@@ -1002,7 +1057,7 @@ table.approval-table tbody tr.approval-holiday-row > td:first-child { box-shadow
 }
 #leave-history-dialog { width: min(760px, calc(100vw - 32px)); }
 #leave-history-dialog .calendar-history-scroll { margin-block: 15px; }
-#action-dialog::backdrop, #approval-dialog::backdrop, #leave-history-dialog::backdrop { background: #060b1aba; }
+#action-dialog::backdrop, #approval-dialog::backdrop, #leave-history-dialog::backdrop, #calendar-batch-dialog::backdrop { background: #060b1aba; }
 #action-form, #approval-form { display: grid; gap: 14px; }
 #action-form header p, #approval-form header p { margin-top: 5px; }
 .approval-preview {
@@ -1061,6 +1116,7 @@ table.approval-table tbody tr.approval-holiday-row > td:first-child { box-shadow
 }
 #kind-choice legend { color: var(--muted); padding: 0 3px; }
 #kind-choice label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+#calendar-batch-summary { white-space: pre-line; overflow-wrap: anywhere; margin: 8px 0 16px; }
 .dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 
 @media (max-width: 700px) {
@@ -1090,7 +1146,7 @@ table.approval-table tbody tr.approval-holiday-row > td:first-child { box-shadow
   }
   .leave-batch-description { flex-wrap: wrap; }
   #batch-leave-description { width: min(220px, 58vw); }
-  #action-dialog, #approval-dialog, #leave-history-dialog { padding: 16px; }
+  #action-dialog, #approval-dialog, #leave-history-dialog, #calendar-batch-dialog { padding: 16px; }
 }
 @media (pointer: coarse) {
   .button, .workbench-tabs button, .calendar-leave { min-block-size: 44px; }

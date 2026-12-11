@@ -1,12 +1,12 @@
 import { element } from './progress-card.mjs';
 import { buildAttendanceCalendar, hasCalendarSlotLeave, isPendingLeave, punchActionTimes, STATUS_LABELS } from './we-time-model.mjs';
 
-const morningSlot = { label: '上班打卡', time: '09:00', entriesKey: 'morning', formsKey: 'morningForms' };
-const afternoonSlot = { label: '下班打卡', time: '18:00', entriesKey: 'afternoon', formsKey: 'afternoonForms' };
+const morningSlot = { label: '上班', time: '09:00', entriesKey: 'morning', formsKey: 'morningForms' };
+const afternoonSlot = { label: '下班', time: '18:00', entriesKey: 'afternoon', formsKey: 'afternoonForms' };
 
 function leaveState(forms) {
   if (!forms.length) return null;
-  if (forms.some(isPendingLeave)) return { label: '已有请假单', tone: 'pending' };
+  if (forms.some(isPendingLeave)) return { label: '审核中请假单', tone: 'pending' };
   if (forms.some(form => form.status === 'COMPLETED')) return { label: '已通过请假单', tone: 'approved' };
   const statuses = new Set(forms.map(form => form.status));
   const [status] = statuses;
@@ -34,6 +34,12 @@ function leaveHistoryRow(form) {
 
 export function createAttendanceCalendar({ selectRow, anomalyTime, createPunchAction, createSlotLeaveAction }) {
   const rows = document.getElementById('calendar-rows');
+  const calendarScroll = document.getElementById('calendar-scroll');
+  const weekdayAxis = document.getElementById('calendar-weekday-axis');
+  function syncWeekdayAxis() {
+    weekdayAxis?.style?.setProperty('--calendar-weekday-offset', `${-(calendarScroll?.scrollLeft || 0)}px`);
+  }
+  calendarScroll?.addEventListener('scroll', syncWeekdayAxis, { passive: true });
   const dialog = document.getElementById('leave-history-dialog');
   const title = document.getElementById('leave-history-title');
   const historyRows = document.getElementById('leave-history-rows');
@@ -58,12 +64,23 @@ export function createAttendanceCalendar({ selectRow, anomalyTime, createPunchAc
     return button;
   }
 
-  function entry(row, shift) {
-    const item = element('label', '', 'calendar-entry');
+  function entry(row, calendarSlot, scheduledPunch) {
+    const selectable = calendarSlot && row.canApply;
+    const item = element(selectable ? 'label' : 'div', '', 'calendar-entry');
     const summary = element('span', '', 'calendar-entry-text');
     const options = { showShiftLeave: false };
-    summary.append(element('span', row.types.join('、')), element('span', anomalyTime(row, options), 'muted'));
-    item.append(selectRow(row.pairedDeparture && shift?.canApply ? shift : row, options), summary);
+    summary.append(element('span', row.types.join('、'), 'calendar-anomaly-type'));
+    if (row.start || !scheduledPunch || row.scheduledPunch !== scheduledPunch) {
+      summary.append(element('span', anomalyTime(row, options), 'muted'));
+    }
+    if (selectable) {
+      const checkbox = selectRow(row, options);
+      checkbox.dataset.calendarDate = calendarSlot.date;
+      checkbox.dataset.calendarTime = calendarSlot.time;
+      checkbox.dataset.calendarFullShift = String(calendarSlot.fullShift);
+      item.append(checkbox);
+    }
+    item.append(summary);
     return item;
   }
 
@@ -71,38 +88,52 @@ export function createAttendanceCalendar({ selectRow, anomalyTime, createPunchAc
     const { label, time } = slot;
     const entries = day[slot.entriesKey];
     const slotForms = day[slot.formsKey];
-    const section = element('div', '', 'calendar-slot');
+    const section = element('div', '', 'calendar-slot calendar-slot-' + slot.entriesKey);
     const showLabel = day.inPeriod || entries.length || slotForms.length;
-    section.append(element('span', showLabel ? label : '', 'calendar-slot-label'));
+    const heading = element('span', showLabel ? label : '', 'calendar-slot-label');
+    const schedule = new Set(entries.map(row => row.scheduledPunch).filter(Boolean));
+    const scheduledPunch = schedule.size === 1 ? [...schedule][0] : undefined;
+    if (scheduledPunch) {
+      const clock = element('span', scheduledPunch, 'calendar-slot-clock');
+      clock.setAttribute('aria-label', '应打卡 ' + scheduledPunch);
+      heading.append(clock);
+    }
+    section.append(heading);
     const content = element('div', '', 'calendar-slot-content');
     const history = leaveState(slotForms);
-    const canApply = day.inPeriod && entries.length > 0 && (!history || history.tone === 'retired') &&
+    const activeLeave = history && history.tone !== 'retired';
+    const canApply = day.inPeriod && entries.length > 0 && !activeLeave &&
       (!shift || (slot === morningSlot && !fullShiftCovered));
-    const eligiblePunch = entries.find(row => punchActionTimes(row, forms).includes(time));
+    const eligiblePunch = day.inPeriod && !activeLeave && entries.find(row => punchActionTimes(row, forms).includes(time));
     const actions = element('div', '', 'calendar-slot-actions');
     if (canApply) actions.append(shift
       ? createSlotLeaveAction(day.date, time, [shift], tabId, { fullShift: true })
       : createSlotLeaveAction(day.date, time, entries, tabId));
-    if (eligiblePunch) actions.append(createPunchAction(eligiblePunch, time, tabId, '补卡'));
-    const children = entries.map(row => entry(row, shift));
+    if (eligiblePunch) actions.append(createPunchAction(eligiblePunch, time, tabId, '补卡', { calendarSlot: true }));
+    const calendarSlot = canApply ? { date: day.date, time, fullShift: Boolean(shift) } : null;
+    const children = entries.map(row => entry(row, !shift || shift === row ? calendarSlot : null, scheduledPunch));
     if (history) {
       const records = element('div', '', 'calendar-slot-records');
       records.append(leaveHistoryButton(day.date, label, slotForms, history));
       children.push(records);
     }
-    if (canApply) children.unshift(actions);
-    else if (eligiblePunch) children.push(actions);
+    if (canApply || eligiblePunch) children.push(actions);
+    if (day.inPeriod && !children.length) children.push(element('span', '—', 'calendar-slot-empty'));
     content.append(...children);
     section.append(content);
     return section;
   }
 
-  function calendarDay(day, options) {
-    const cell = element('td', '', day.inPeriod ? 'calendar-day' : 'calendar-day calendar-outside');
+  function calendarDay(day, options, weekday) {
+    const classes = ['calendar-day'];
+    if (!day.inPeriod) classes.push('calendar-outside');
+    if (weekday >= 5) classes.push('calendar-weekend');
+    const cell = element('td', '', classes.join(' '));
     cell.dataset.date = day.date;
-    const [, month, date] = day.date.split('-');
-    const dayLabel = element('time', `${Number(month)}/${Number(date)}`, 'calendar-date');
+    const date = day.date.slice(-2);
+    const dayLabel = element('time', date, 'calendar-date');
     dayLabel.dateTime = day.date;
+    dayLabel.setAttribute('aria-label', day.date);
     const heading = element('div', '', 'calendar-day-heading');
     heading.append(dayLabel);
     const shift = day.afternoon.some(row => row.pairedDeparture) ? day.morning.find(row => row.shiftLeave) : undefined;
@@ -113,7 +144,7 @@ export function createAttendanceCalendar({ selectRow, anomalyTime, createPunchAc
       const summary = element('summary', '待核对');
       summary.setAttribute('aria-label', `查看 ${day.date} 的时段待核对异常`);
       const entries = element('div', '', 'calendar-unclassified-content');
-      entries.append(...day.unclassified.map(row => entry(row, shift)));
+      entries.append(...day.unclassified.map(row => entry(row)));
       unclassified.append(summary, entries);
       heading.append(unclassified);
     }
@@ -138,9 +169,10 @@ export function createAttendanceCalendar({ selectRow, anomalyTime, createPunchAc
       const options = { forms, tabId };
       rows.replaceChildren(...weeks.map(week => {
         const line = element('tr');
-        line.append(...week.map(day => calendarDay(day, options)));
+        line.append(...week.map((day, weekday) => calendarDay(day, options, weekday)));
         return line;
       }));
+      syncWeekdayAxis();
       if (slotObserver) {
         for (const content of rows.querySelectorAll('.calendar-slot-content')) slotObserver.observe(content);
       }

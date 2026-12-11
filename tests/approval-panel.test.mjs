@@ -15,7 +15,12 @@ class Element {
   setCustomValidity() {}
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this.children = children; }
-  querySelectorAll() { return this.children.map(row => row.children[0].children[0]); }
+  querySelectorAll(selector) {
+    if (selector === 'button.approval-record-action') {
+      return this.children.flatMap(row => row.children.at(-1).children[0]?.children ?? []);
+    }
+    return this.children.map(row => row.children[0].children[0]);
+  }
   addEventListener(name, handler) { this.handlers.set(name, handler); }
   showModal() { this.open = true; }
   close() {
@@ -392,10 +397,10 @@ test('shows the submitted leave reason and multiline description in the pending 
   await workbench.element('refresh-approvals').emit('click');
   assert.deepEqual(workbench.calls, [[{ refresh: true }]]);
   const [leaveRow, cancellationRow] = workbench.element('approval-rows').children;
-  assert.deepEqual(leaveRow.children.slice(4).map(cell => cell.textContent), [
+  assert.deepEqual(leaveRow.children.slice(4, 6).map(cell => cell.textContent), [
     '个人事务', '第一行\n第二行含有 <文本>',
   ]);
-  assert.deepEqual(cancellationRow.children.slice(4).map(cell => cell.textContent), ['—', '—']);
+  assert.deepEqual(cancellationRow.children.slice(4, 6).map(cell => cell.textContent), ['—', '—']);
   for (const row of [leaveRow, cancellationRow]) {
     assert.deepEqual(row.children[1].children.map(node => node.textContent), [row.children[1].children[0].textContent]);
   }
@@ -481,6 +486,37 @@ test('only the explicit workbench confirmation submits the selected approval dec
   }
   assert.match(approvalStatus(workbench), /已同意 2 张/);
   assert.equal(workbench.element('approval-results').children.length, 2);
+});
+
+test('single approval confirms and submits only the clicked row when another row is selected', async t => {
+  const workbench = fixture(t, { statuses: ['approved'], after: [records[1]] });
+  const rows = workbench.element('approval-rows');
+  await workbench.element('refresh-approvals').emit('click');
+  const [, checked] = rows.querySelectorAll('input[type="checkbox"]');
+  checked.checked = true;
+  await checked.emit('change');
+  const [agree, reject] = rows.children[0].children.at(-1).children[0]?.children ?? [];
+  assert.deepEqual([agree?.textContent, reject?.textContent], ['同意', '驳回']);
+  assert.equal(agree.type, 'button');
+  assert.equal(reject.type, 'button');
+  assert.equal(agree.disabled, false);
+  assert.equal(reject.disabled, false);
+
+  await agree.emit('click');
+  assert.equal(workbench.element('approval-action-title').textContent, '核对同意');
+  assert.equal(workbench.element('approval-confirm').textContent, '确认同意');
+  assert.deepEqual(workbench.element('approval-preview').children.map(row => row.textContent),
+    ['测试请假单 · 测试申请人']);
+  assert.equal(checked.checked, true);
+  assert.equal(workbench.writes, 0);
+
+  await workbench.submit();
+  assert.equal(workbench.writes, 1);
+  const [command] = workbench.calls.flat().filter(call => call.submit);
+  assert.deepEqual(command.ids, [records[0].id]);
+  assert.equal(command.decision, 'agree');
+  assert.equal(command.opinion, '同意');
+  assert.deepEqual(rows.querySelectorAll('input[type="checkbox"]').map(checkbox => checkbox.value), [records[1].id]);
 });
 
 test('removes each accepted card immediately and performs one pending refresh after the final write', async t => {
@@ -596,6 +632,9 @@ test('marks stale pending records after the batch without rechecking or resubmit
   const [stale] = workbench.element('approval-rows').querySelectorAll();
   assert.equal(stale.value, records[0].id);
   assert.equal(stale.disabled, true);
+  const rowActions = workbench.element('approval-rows').querySelectorAll('button.approval-record-action');
+  assert.equal(rowActions.length, 2);
+  assert.ok(rowActions.every(button => button.disabled));
   after.length = 0;
   await workbench.element('refresh-approvals').emit('click');
   assert.deepEqual(workbench.calls.slice(4), [[{ refresh: true }], [{ refresh: true }]]);
@@ -1041,6 +1080,44 @@ test('batch rejection defaults to 不同意 and submits reviewed records through
   assert.deepEqual(remaining(), []);
   assert.match(approvalStatus(workbench), /已驳回 3 张/);
   assert.equal(workbench.writes, 0);
+});
+
+test('single rejection previews only the clicked row and sends the edited opinion after confirmation', async t => {
+  const signed = [];
+  const opinion = '请补充说明后再提交';
+  const workbench = fixture(t, { approvalRead({ op }) {
+    if (op === 'approval-types') return { ok: true, data: [rejectionLeave.formType, rejectionCancellation.formType] };
+    assert.equal(op, 'approval-pending');
+    const detail = signed.length ? [rejectionLeave] : [rejectionLeave, rejectionCancellation];
+    return { ok: true, data: { count: detail.length, detail } };
+  }, nativeResponse(request) {
+    if (request.operation === 'settings') return { ok: true, data: { workflows: [], approveOpinionMode: '0' } };
+    assert.equal(request.route, '/v1/Approve/SignOffEmployeeFormRequest');
+    signed.push(...request.params.SignFormInfosByOldWorkFlow);
+    return { ok: true };
+  } });
+  await workbench.element('refresh-approvals').emit('click');
+  const rows = workbench.element('approval-rows');
+  const cancellation = rows.children.find(row => row.children[2].textContent === '测试销假人');
+  const [, reject] = cancellation.children.at(-1).children[0]?.children ?? [];
+  assert.equal(reject?.textContent, '驳回');
+
+  await reject.emit('click');
+  assert.equal(workbench.element('approval-action-title').textContent, '核对驳回');
+  assert.equal(workbench.element('approval-confirm').textContent, '确认驳回');
+  const [preview] = workbench.element('approval-preview').children;
+  assert.equal(workbench.element('approval-preview').children.length, 1);
+  assert.match(preview.textContent, /测试销假人/);
+  const input = workbench.element('approval-opinion');
+  assert.equal(input.value, '不同意');
+  assert.equal(input.readOnly, false);
+  input.value = opinion;
+  assert.deepEqual(signed, []);
+
+  await workbench.submit();
+  assert.deepEqual(signed, [signedRow('cancel-work', opinion)]);
+  assert.deepEqual(rows.children.map(row => row.children[2].textContent), ['测试请假人']);
+  assert.match(approvalStatus(workbench), /已驳回 1 张/);
 });
 
 test('uses the edited rejection opinion and confirms a lost receipt through rejection history without resending', async t => {

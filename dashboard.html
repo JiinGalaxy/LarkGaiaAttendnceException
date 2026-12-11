@@ -73,19 +73,35 @@
             <p class="muted">按官方单据的实际请假时段和补卡时间匹配。WE-Time 默认显示最近两个月提交的表单。</p>
           </div>
           <div id="table-area">
-            <div class="leave-batch-toolbar">
-              <p id="leave-batch-count" class="muted" role="status">已选 0 条异常</p>
-              <div class="actions">
-                <label class="leave-batch-kind" for="leave-batch-kind">假别
-                  <select id="leave-batch-kind">
-                    <option value="transfer" selected>调休假（A02）</option>
-                    <option value="annual">年假（J01）</option>
-                  </select>
-                </label>
-                <label class="leave-batch-description" for="batch-leave-description">批量请假说明
-                  <input id="batch-leave-description" type="text" maxlength="200" placeholder="留空时按每笔时长填写">
-                </label>
-                <button id="leave-batch-start" class="button primary compact" type="button" disabled>批量提交请假</button>
+            <div class="calendar-sticky">
+              <div class="leave-batch-toolbar">
+                <div class="leave-batch-selection">
+                  <label class="calendar-select-all"><input id="calendar-leave-select-all" type="checkbox" disabled> 全选未处理</label>
+                  <p id="leave-batch-count" class="muted" role="status">已选 0 条异常</p>
+                </div>
+                <div class="actions">
+                  <label class="leave-batch-kind" for="leave-batch-kind">假别
+                    <select id="leave-batch-kind">
+                      <option value="transfer" selected>调休假（A02）</option>
+                      <option value="annual">年假（J01）</option>
+                    </select>
+                  </label>
+                  <label class="leave-batch-description" for="batch-leave-description">批量请假说明
+                    <input id="batch-leave-description" type="text" maxlength="200" placeholder="留空时按每笔时长填写">
+                  </label>
+                  <button id="leave-batch-start" class="button primary compact" type="button" disabled>批量提交请假</button>
+                </div>
+              </div>
+              <div class="calendar-weekday-viewport" aria-hidden="true">
+                <div id="calendar-weekday-axis" class="calendar-weekday-axis">
+                  <span>周一</span>
+                  <span>周二</span>
+                  <span>周三</span>
+                  <span>周四</span>
+                  <span>周五</span>
+                  <span>周六</span>
+                  <span>周日</span>
+                </div>
               </div>
             </div>
             <div id="attendance-list" class="table-scroll" role="region" aria-labelledby="list-heading" tabindex="0">
@@ -104,7 +120,7 @@
               </table>
             </div>
             <div id="attendance-calendar" hidden>
-              <div class="calendar-scroll" role="region" aria-label="异常日历" tabindex="0">
+              <div id="calendar-scroll" class="calendar-scroll" role="region" aria-label="异常日历" tabindex="0">
                 <table class="attendance-calendar" aria-label="按周查看考勤异常">
                   <thead><tr>
                     <th scope="col">周一</th>
@@ -163,6 +179,7 @@
                 <th scope="col">时间 / 时段</th>
                 <th scope="col">请假原因</th>
                 <th scope="col">详细描述</th>
+                <th scope="col">操作</th>
               </tr>
             </thead>
             <tbody id="approval-rows"></tbody>
@@ -172,6 +189,15 @@
     </section>
   </main>
   <footer class="workbench-footer"><span class="developer-credit">开发者 yinjinalu</span></footer>
+  <dialog id="calendar-batch-dialog" aria-labelledby="calendar-batch-title" aria-describedby="calendar-batch-summary">
+    <h2 id="calendar-batch-title">核对批量请假</h2>
+    <p id="calendar-batch-summary" class="muted"></p>
+    <div class="dialog-actions">
+      <button id="calendar-batch-cancel" class="button secondary" type="button" autofocus>取消</button>
+      <button id="calendar-batch-confirm" class="button primary" type="button">确认批量提交</button>
+    </div>
+  </dialog>
+
   <dialog id="leave-history-dialog" aria-labelledby="leave-history-title">
     <h2 id="leave-history-title">请假单详情</h2>
     <div class="calendar-history-scroll" role="region" aria-label="请假单详情" tabindex="0">

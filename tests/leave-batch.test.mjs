@@ -858,6 +858,113 @@ test('shows a Monday-first calendar with shared leave selection, slot history an
   assert.deepEqual(entry.requests, []);
 });
 
+test('calendar select-all tracks eligible exceptions across weeks and excludes a slot covered by active leave', async t => {
+  const restored = '2026-12-07';
+  const occupied = '2026-12-10';
+  const wholeShift = '2026-12-15';
+  const entry = await workbench(t, {
+    savedTheme: 'minimal', attendancePeriod: decemberPeriod,
+    exceptionRows: [
+      { id: 'late-restored', date: restored, type: '迟到(次)', expected: '09:00', actual: '09:18' },
+      { id: 'late-occupied', date: occupied, type: '迟到(次)', expected: '09:00', actual: '09:18' },
+      { id: 'shift-in', date: wholeShift, type: '上班未刷卡', expected: '08:30' },
+      { id: 'shift-out', date: wholeShift, type: '下班未刷卡', expected: '17:30' },
+    ],
+    initialForms: [
+      { ...existingLeave, id: 'retired', start: restored + ' 09:00', end: restored + ' 09:30', status: 'CANCEL' },
+      { ...existingLeave, id: 'active', start: occupied + ' 11:00', end: occupied + ' 11:30' },
+    ],
+  });
+  await entry.whenIdle();
+  const all = entry.byId('calendar-leave-select-all');
+  const count = entry.byId('leave-batch-count');
+  const start = entry.byId('leave-batch-start');
+  const calendarRows = entry.byId('calendar-rows');
+  const calendarBoxes = () => calendarRows.querySelectorAll('.leave-select-row');
+  const selector = entry.byId('workbench-theme');
+  assert.ok(all, 'calendar select-all control is present');
+  assert.equal(all.disabled, false);
+  assert.equal(all.checked, false);
+  assert.equal(all.indeterminate, false);
+  assert.equal(start.disabled, true);
+
+  selector.value = 'bridge';
+  await selector.dispatch('change');
+  const occupiedRow = entry.byId('rows').querySelectorAll('.leave-select-row')
+    .find(box => box.getAttribute('aria-label').includes(occupied));
+  assert.equal(occupiedRow.disabled, false);
+  await occupiedRow.click();
+  assert.equal(start.disabled, false);
+  selector.value = 'minimal';
+  await selector.dispatch('change');
+  assert.equal(start.disabled, true);
+  assert.equal(count.textContent, '已选 0 条异常');
+
+  await all.click();
+  const checked = calendarBoxes().filter(box => box.checked);
+  assert.equal(checked.length, 2);
+  assert.ok(checked.some(box => box.getAttribute('aria-label').includes(restored)));
+  assert.ok(checked.some(box => box.getAttribute('aria-label').includes(wholeShift)));
+  assert.equal(all.checked, true);
+  assert.equal(all.indeterminate, false);
+  assert.equal(count.textContent, '已选 2 条异常');
+  assert.equal(start.disabled, false);
+  await start.click();
+  const dialog = entry.byId('calendar-batch-dialog');
+  assert.equal(dialog.open, true);
+  const summary = entry.byId('calendar-batch-summary').textContent;
+  assert.ok(summary.includes(restored) && summary.includes(wholeShift) && !summary.includes(occupied));
+  assert.deepEqual(entry.requests, []);
+  await entry.byId('calendar-batch-cancel').click();
+  assert.equal(dialog.open, false);
+
+  await start.click();
+  selector.value = 'bridge';
+  await selector.dispatch('change');
+  await entry.byId('calendar-batch-confirm').click();
+  assert.equal(dialog.open, false);
+  assert.deepEqual(entry.requests, []);
+  selector.value = 'minimal';
+  await selector.dispatch('change');
+
+  await checked[0].click();
+  assert.equal(all.checked, false);
+  assert.equal(all.indeterminate, true);
+  assert.equal(count.textContent, '已选 1 条异常');
+  await all.click();
+  assert.equal(all.checked, true);
+  await all.click();
+  assert.equal(calendarBoxes().some(box => box.checked), false);
+  assert.equal(all.checked, false);
+  assert.equal(all.indeterminate, false);
+  assert.equal(start.disabled, true);
+});
+
+test('calendar batch skips a newly covered slot before writing and submits the other selected slot', async t => {
+  const first = '2026-12-07';
+  const second = '2026-12-15';
+  const entry = await workbench(t, {
+    savedTheme: 'minimal', attendancePeriod: decemberPeriod, leaveApi: 'accepted',
+    exceptionRows: [first, second].map(date => ({
+      id: date, date, type: '迟到(次)', expected: '09:00', actual: '09:18',
+    })),
+  });
+  await entry.whenIdle();
+  const all = entry.byId('calendar-leave-select-all');
+  assert.ok(all, 'calendar select-all control is present');
+  await all.click();
+  await entry.byId('leave-batch-start').click();
+  assert.equal(entry.byId('calendar-batch-dialog').open, true);
+  assert.deepEqual(entry.apiRequests, []);
+  entry.addOfficialForm({ ...existingLeave, start: first + ' 11:00', end: first + ' 11:30' });
+  await entry.byId('calendar-batch-confirm').click();
+  await entry.whenIdle();
+  assert.deepEqual(entry.apiRequests.map(request => request.row), [
+    { date: second, start: second + ' 09:00', end: second + ' 09:30' },
+  ]);
+  assert.ok(entry.readOptions.some(options => options?.refreshForms));
+});
+
 test('calendar leave hides on normal slots and lets a single missed punch use manually reviewed times', async t => {
   const date = '2026-12-10';
   const approved = { ...existingLeave, status: 'COMPLETED', start: `${date} 09:00`, end: `${date} 09:30` };
@@ -933,10 +1040,10 @@ test('calendar full-shift missed punches use one leave action prefilled with off
   const [morning, evening] = day.querySelectorAll('.calendar-slot');
   assert.equal(morning.querySelectorAll('.calendar-apply-action').length, 1);
   assert.equal(evening.querySelectorAll('.calendar-apply-action').length, 0);
-  assert.equal(morning.querySelectorAll('.muted')[0].textContent, '应打卡 08:30');
-  assert.equal(evening.querySelectorAll('.muted')[0].textContent, '应打卡 17:30');
+  assert.equal(morning.querySelectorAll('.calendar-slot-clock')[0].textContent, '08:30');
+  assert.equal(evening.querySelectorAll('.calendar-slot-clock')[0].textContent, '17:30');
   assert.doesNotMatch(morning.querySelectorAll('.leave-select-row')[0].getAttribute('aria-label'), /拟请假/);
-  assert.doesNotMatch(evening.querySelectorAll('.leave-select-row')[0].getAttribute('aria-label'), /拟请假/);
+  assert.equal(evening.querySelectorAll('.leave-select-row').length, 0);
   assert.equal(morning.querySelectorAll('.punch-correction-action').length, 1);
   assert.equal(evening.querySelectorAll('.punch-correction-action').length, 1);
 
@@ -950,6 +1057,26 @@ test('calendar full-shift missed punches use one leave action prefilled with off
   await entry.byId('action-form').dispatch('submit');
   await entry.whenIdle();
   assert.deepEqual(entry.apiRequests.map(request => request.row), [{ date, start: `${date} 08:30`, end: `${date} 17:30` }]);
+});
+
+test('calendar punch correction preflight blocks a later approved leave in the same slot', async t => {
+  const date = '2026-12-10';
+  const entry = await workbench(t, {
+    savedTheme: 'minimal', attendancePeriod: decemberPeriod,
+    exceptionRows: [{ id: 'late', date, type: '迟到(次)', expected: '09:00', actual: '09:26' }],
+  });
+  await entry.whenIdle();
+  const day = entry.byId('calendar-rows').children.flatMap(week => week.children)
+    .find(cell => cell.dataset.date === date);
+  const [punch] = day.querySelectorAll('.punch-correction-action');
+  await punch.click();
+  assert.equal(entry.byId('action-dialog').open, true);
+  entry.addOfficialForm({ ...existingLeave, status: 'COMPLETED', start: date + ' 11:00', end: date + ' 11:30' });
+  await entry.byId('action-form').dispatch('submit');
+  await entry.whenIdle();
+  assert.deepEqual(entry.punchCorrections, []);
+  assert.deepEqual(entry.nativePunchWrites, []);
+  assert.match(entry.byId('notice').textContent, /已有审核中或已通过的请假单/);
 });
 
 test('checks newly pending leave before dispatching an already reviewed punch correction', async t => {
