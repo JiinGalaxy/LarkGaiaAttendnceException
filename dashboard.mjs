@@ -691,7 +691,7 @@ function calendarVisible() {
 function leaveChoices(calendar) {
   const container = calendar ? ui.calendarRows : ui.rows;
   const rows = new Map(calendar ? (attendanceSnapshot?.rows ?? []).map(row => [row.id, row]) : []);
-  const checkboxes = container.querySelectorAll('.leave-select-row');
+  const checkboxes = [...container.querySelectorAll('.leave-select-row')];
   const entries = new Map();
   const kind = ui.batchKind.value;
   for (const checkbox of checkboxes) {

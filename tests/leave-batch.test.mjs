@@ -145,6 +145,7 @@ async function workbench(t, {
   attendanceApi = false,
   punchWriteApi = 'unavailable', withdrawalApi = 'unavailable',
   scopedWithdrawalForms,
+  browserNodeLists = false,
 } = {}) {
   const elements = new Map();
   for (const [, tag, attrText] of markup.matchAll(/<([a-z][\w-]*)\b([^>]*\bid="[^"]+"[^>]*)>/gi)) {
@@ -153,6 +154,19 @@ async function workbench(t, {
     elements.set(attrs.id, new DomNode(tag, attrs));
   }
   const byId = id => elements.get(id) ?? null;
+  if (browserNodeLists) {
+    for (const id of ['rows', 'calendar-rows']) {
+      const container = byId(id);
+      const query = container.querySelectorAll.bind(container);
+      container.querySelectorAll = selector => {
+        const nodes = query(selector);
+        return Object.assign({
+          length: nodes.length,
+          [Symbol.iterator]: () => nodes.values(),
+        }, nodes);
+      };
+    }
+  }
   byId('leave-batch-kind').value = 'transfer';
 
   const read = [];
@@ -871,6 +885,7 @@ test('calendar select-all tracks eligible exceptions across weeks and excludes a
   const occupied = '2026-12-10';
   const wholeShift = '2026-12-15';
   const entry = await workbench(t, {
+    browserNodeLists: true,
     savedTheme: 'minimal', attendancePeriod: decemberPeriod,
     exceptionRows: [
       { id: 'late-restored', date: restored, type: '迟到(次)', expected: '09:00', actual: '09:18' },
@@ -888,7 +903,7 @@ test('calendar select-all tracks eligible exceptions across weeks and excludes a
   const count = entry.byId('leave-batch-count');
   const start = entry.byId('leave-batch-start');
   const calendarRows = entry.byId('calendar-rows');
-  const calendarBoxes = () => calendarRows.querySelectorAll('.leave-select-row');
+  const calendarBoxes = () => [...calendarRows.querySelectorAll('.leave-select-row')];
   const selector = entry.byId('workbench-theme');
   assert.ok(all, 'calendar select-all control is present');
   assert.equal(all.disabled, false);
@@ -898,7 +913,7 @@ test('calendar select-all tracks eligible exceptions across weeks and excludes a
 
   selector.value = 'bridge';
   await selector.dispatch('change');
-  const occupiedRow = entry.byId('rows').querySelectorAll('.leave-select-row')
+  const occupiedRow = [...entry.byId('rows').querySelectorAll('.leave-select-row')]
     .find(box => box.getAttribute('aria-label').includes(occupied));
   assert.equal(occupiedRow.disabled, false);
   await occupiedRow.click();
