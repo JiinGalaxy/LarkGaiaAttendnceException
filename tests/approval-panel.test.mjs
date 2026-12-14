@@ -42,7 +42,7 @@ const preflightRead = [{ includeExceptionTimes: false }];
 
 function fixture(t, { initial = records, preflight = initial, complete = true, lockAvailable = true, statuses = [],
   after = [], afterComplete = true, confirmationLost = false, stallAt, nativeResponse, runNative, recheckResponses = [],
-  submitMessages = [], canContinue, onWrite, onVerify, onPreflight, pageEvents, approvalRead,
+  submitMessages = [], canContinue, onWrite, onVerify, onPreflight, pageEvents, approvalRead, frozenSource = false,
 } = {}) {
   const ui = new Map();
   const element = id => {
@@ -50,6 +50,15 @@ function fixture(t, { initial = records, preflight = initial, complete = true, l
     return ui.get(id);
   };
   const source = { id: 2, windowId: 1, active: false, url: tenantUrl('#/work') };
+  source.frozen = frozenSource;
+  source.status = 'complete';
+  const tabUpdates = new Set();
+  const reloads = [];
+  const focusChanges = [];
+  const updateSourceStatus = status => {
+    source.status = status;
+    for (const listener of tabUpdates) listener(source.id, { status }, { ...source });
+  };
   let pendingReads = 0;
   let writes = 0;
   let rechecks = 0;
@@ -76,9 +85,23 @@ function fixture(t, { initial = records, preflight = initial, complete = true, l
         removeListener(callback) { progressListeners.delete(callback); },
       } } : undefined,
       tabs: {
-        get: async () => source,
+        get: async () => ({ ...source }),
         getCurrent: async () => ({ id: 1, windowId: 1, active: true }),
-        update: async () => { throw new Error('Unexpected tab change'); },
+        async update(id, properties) {
+          focusChanges.push({ id, properties });
+          throw new Error('Unexpected tab change');
+        },
+        async reload(id) {
+          assert.equal(id, source.id);
+          reloads.push(id);
+          source.frozen = false;
+          updateSourceStatus('loading');
+        },
+        onUpdated: {
+          addListener: callback => tabUpdates.add(callback),
+          removeListener: callback => tabUpdates.delete(callback),
+        },
+        onRemoved: { addListener() {}, removeListener() {} },
       },
       windows: { get: async () => ({ focused: true }) },
       scripting: {
@@ -153,6 +176,7 @@ function fixture(t, { initial = records, preflight = initial, complete = true, l
   t.after(() => panel.reset());
   return {
     element, calls, apiCalls, blocked, progressListeners,
+    focusChanges, reloads, finishSourceReload: () => updateSourceStatus('complete'),
     get writes() { return writes; },
     async review(decision = 'agree') {
       await panel.refresh();
@@ -167,6 +191,31 @@ function fixture(t, { initial = records, preflight = initial, complete = true, l
 
 const approvalStatus = workbench => ['approval-notice', 'approval-queue-status', 'approval-queue-detail']
   .map(id => workbench.element(id).textContent).filter(Boolean).join('。');
+
+test('manual pending refresh reloads a frozen source before reading without submitting any approvals', async t => {
+  const workbench = fixture(t, { frozenSource: true });
+  const refresh = workbench.element('refresh-approvals');
+  const refreshing = refresh.emit('click');
+
+  try {
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(workbench.reloads, [2]);
+    assert.equal(refresh.disabled, true);
+    assert.deepEqual(workbench.apiCalls, []);
+    assert.deepEqual(workbench.calls, []);
+  } finally {
+    workbench.finishSourceReload();
+    await refreshing;
+  }
+
+  assert.equal(refresh.disabled, false);
+  assert.deepEqual(workbench.reloads, [2]);
+  assert.deepEqual(workbench.focusChanges, []);
+  assert.equal(workbench.apiCalls[0]?.op, 'approval-types');
+  assert.deepEqual(workbench.calls, [[{ refresh: true }]]);
+  assert.equal(workbench.element('approval-rows').children.length, 2);
+  assert.equal(workbench.writes, 0);
+});
 
 test('shows a plain empty state only for a confirmed empty pending list', async t => {
   const workbench = fixture(t, { initial: [], complete: false });

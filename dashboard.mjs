@@ -11,7 +11,7 @@ import { punchSubmitApi } from './punch-submit-api.mjs';
 import { stageWithdrawal } from './withdraw-page.mjs';
 import { withdrawLeaveApi } from './withdraw-api-transport.mjs';
 import {
-  checkSourceSession, findSource, hasSourceAccess, openLogin, requestSourceAccess, returnAfterLogin, runInSource,
+  checkSourceSession, findSource, hasSourceAccess, openLogin, refreshSleepingSource, requestSourceAccess, returnAfterLogin, runInSource,
   waitForSourceResult, watchSourceMessages,
 } from './source-session.mjs';
 import { createProgressCard, element } from './progress-card.mjs';
@@ -168,9 +168,9 @@ function showConnect(message = connectMessage, signInRequired = false) {
   notifyCurrent(waiting ? loginMessage : notice, waiting ? '' : 'warning');
 }
 
-async function findCurrentSource() {
+async function findCurrentSource({ includeDiscarded = false } = {}) {
   tenantConfigured = Boolean(await getTenantSettings());
-  const source = tenantConfigured && !mustSignIn ? await findSource(preferredTabId) : null;
+  const source = tenantConfigured && !mustSignIn ? await findSource(preferredTabId, { includeDiscarded }) : null;
   if (!source || (awaitingLogin !== null && source.id !== awaitingLogin)) return null;
   preferredTabId = source.id;
   return source;
@@ -959,7 +959,7 @@ async function refresh({ autoConnect = false, refreshForms = false } = {}) {
   notify(verifyLoginMessage);
   let progress;
   try {
-    const source = await findCurrentSource();
+    const source = await findCurrentSource({ includeDiscarded: refreshForms });
     if (!source) {
       if (tenantConfigured && await tryStartupLogin(autoConnect)) return;
       ui.refresh.hidden = awaitingLogin === null;
@@ -967,7 +967,12 @@ async function refresh({ autoConnect = false, refreshForms = false } = {}) {
       return;
     }
     ui.refresh.hidden = false;
-    if (source.id !== connectedTabId) {
+    const recovery = refreshForms ? await refreshSleepingSource(source, notify) : null;
+    if (recovery?.error) {
+      showReadFailure(recovery);
+      return;
+    }
+    if (recovery?.reloaded || source.id !== connectedTabId) {
       const session = await checkSourceSession(source);
       if (session?.ok !== true) {
         if (session?.error === 'LOGIN_REQUIRED' && await tryStartupLogin(autoConnect)) return;

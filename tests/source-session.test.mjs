@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
 import { buildWeTimeLoginUrl } from '../routes.mjs';
-import { checkWeTimeLogin, findSource, openLogin, requestSourceAccess, runInSource, showPunchCorrectionDraft } from '../source-session.mjs';
+import { checkWeTimeLogin, findSource, openLogin, refreshSleepingSource, requestSourceAccess, runInSource, showPunchCorrectionDraft } from '../source-session.mjs';
 
 const host = 'https://feishu30.gaiaworkforce.com';
 const route = tenantUrl('#/work');
@@ -111,6 +111,31 @@ test('returns no source for bare H5 shell, discarded page, or another host', asy
     { id: 4, windowId: 1, url: 'https://example.test/#/work' },
   ]);
   assert.equal(await findSource(8), null);
+});
+
+test('includes a discarded WE-Time tab only when explicit refresh asks for it', async t => {
+  installChrome(t, [{ id: 2, windowId: 1, url: route, discarded: true }]);
+  assert.equal(await findSource(2), null);
+  assert.deepEqual(await findSource(2, { includeDiscarded: true }), { id: 2, windowId: 1 });
+  assert.deepEqual(await findSource(undefined, { includeDiscarded: true }), { id: 2, windowId: 1 });
+});
+
+test('manual recovery preserves a frozen form draft', async t => {
+  const draftUrl = new URL(route);
+  draftUrl.hash = '#/request-leave';
+  const calls = installChrome(t, [{ id: 2, windowId: 1, url: draftUrl.href, frozen: true }]);
+  const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  Object.defineProperty(globalThis, 'navigator', {
+    configurable: true,
+    value: { locks: { request: async (_name, _options, callback) => callback({}) } },
+  });
+  t.after(() => {
+    if (navigatorDescriptor) Object.defineProperty(globalThis, 'navigator', navigatorDescriptor);
+    else delete globalThis.navigator;
+  });
+  chrome.tabs.reload = async id => { calls.push(['reload', id]); };
+  assert.equal((await refreshSleepingSource({ id: 2, windowId: 1 })).error, 'DRAFT_OPEN');
+  assert.deepEqual(calls, []);
 });
 
 test('skips global tab discovery before host grant while still accepting the toolbar-selected tab', async t => {

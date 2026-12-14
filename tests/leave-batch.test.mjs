@@ -256,11 +256,13 @@ async function workbench(t, {
   let workbenchUnfocused = false;
   const urls = new Map([[1, String(location)]]);
   const tabStatuses = new Map();
+  const frozenTabs = new Set();
+  const reloads = [];
   if (existingSource) urls.set(2, sourceUrl);
   if (startupSourceStatus) tabStatuses.set(2, startupSourceStatus);
   const logins = [];
-  const tabRemoved = [];
-  const tabUpdated = [];
+  const tabRemoved = new Set();
+  const tabUpdated = new Set();
   const authenticatedTabs = new Set();
   const permissionRequests = [];
   const sessionChecks = [];
@@ -271,7 +273,12 @@ async function workbench(t, {
     return {
       id, windowId: id === 2 ? sourceWindowId : 1, active: id === activeId,
       url: urls.get(id), status: tabStatuses.get(id) ?? 'complete',
+      frozen: frozenTabs.has(id),
     };
+  };
+  const updateTabStatus = (id, status) => {
+    tabStatuses.set(id, status);
+    for (const callback of tabUpdated) callback(id, { status }, tab(id));
   };
   const activate = id => {
     const workbenchWasVisible = activeId === 1;
@@ -308,8 +315,20 @@ async function workbench(t, {
         if (active) activate(id);
         return tab(id);
       },
-      onRemoved: { addListener: callback => tabRemoved.push(callback) },
-      onUpdated: { addListener: callback => tabUpdated.push(callback) },
+      async reload(id) {
+        assert.equal(id, 2);
+        reloads.push(id);
+        frozenTabs.delete(id);
+        updateTabStatus(id, 'loading');
+      },
+      onRemoved: {
+        addListener: callback => tabRemoved.add(callback),
+        removeListener: callback => tabRemoved.delete(callback),
+      },
+      onUpdated: {
+        addListener: callback => tabUpdated.add(callback),
+        removeListener: callback => tabUpdated.delete(callback),
+      },
     },
     windows: {
       get: async id => ({ id, focused: !workbenchUnfocused && tab(activeId).windowId === id }),
@@ -614,6 +633,9 @@ async function workbench(t, {
     byId, body: document.body, localEntries, focusChanges, formReads, injections, logins, permissionRequests, sessionChecks, prepared, punchCorrections,
     read, readOptions, requests, apiRequests, attendanceApiCalls, rowsAtSubmit, withdrawals, heldReads,
     nativePunchWrites, nativeWithdrawals,
+    reloads,
+    freezeSource: () => frozenTabs.add(2),
+    finishSourceReload: () => updateTabStatus(2, 'complete'),
     async sendAttendanceProgress(message, overrides = {}) {
       const sender = { id: extensionId, tab: { id: 2 }, frameId: 0, ...overrides };
       for (const listener of progressListeners) await listener(message, sender, () => {});
@@ -659,6 +681,32 @@ test('initial load and manual refresh read the signed-in tab in the background',
   assert.deepEqual(entry.focusChanges, []);
   assert.deepEqual(entry.logins, []);
   assert.deepEqual(entry.permissionRequests, []);
+});
+
+test('manual attendance refresh waits for a frozen source to reload in the background', async t => {
+  const entry = await workbench(t);
+  await entry.whenIdle();
+  entry.freezeSource();
+  const refreshing = entry.byId('refresh').click();
+
+  try {
+    await setImmediate();
+    assert.deepEqual(entry.reloads, [2]);
+    assert.equal(entry.byId('refresh').disabled, true);
+    assert.deepEqual(entry.steps, ['read']);
+  } finally {
+    entry.finishSourceReload();
+    await refreshing;
+  }
+
+  await entry.whenIdle();
+  assert.deepEqual(entry.reloads, [2]);
+  assert.deepEqual(entry.steps, ['read', 'read']);
+  assert.deepEqual(entry.readOptions.at(-1), { includePunches: true, refreshForms: true });
+  assert.equal(entry.activeTabId, 1);
+  assert.deepEqual(entry.focusChanges, []);
+  assert.deepEqual(entry.logins, []);
+  assert.deepEqual(entry.requests, []);
 });
 
 test('attendance refresh displays verified stages while the detail read is still pending', async t => {

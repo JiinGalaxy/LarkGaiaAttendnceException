@@ -4,18 +4,18 @@ import { attendanceReadRequest } from './attendance-read-transport.mjs';
 
 const originPattern = 'https://feishu30.gaiaworkforce.com/*';
 
-function isSource(tab, tenant) {
-  if (!Number.isSafeInteger(tab?.id) || tab.id <= 0 || tab.discarded || !isTenantWeTimeUrl(tab.url, tenant)) return false;
+function isSource(tab, tenant, includeDiscarded = false) {
+  if (!Number.isSafeInteger(tab?.id) || tab.id <= 0 || (tab.discarded && !includeDiscarded) || !isTenantWeTimeUrl(tab.url, tenant)) return false;
   if (tab.pendingUrl && !isTenantWeTimeUrl(tab.pendingUrl, tenant)) return false;
   const { hash } = new URL(tab.url);
   return hash !== '' && hash !== '#/';
 }
 
-async function getSource(id, tenant) {
+async function getSource(id, tenant, includeDiscarded = false) {
   if (!tenant || !Number.isSafeInteger(id) || id <= 0) return null;
   try {
     const tab = await chrome.tabs.get(id);
-    return isSource(tab, tenant) ? tab : null;
+    return isSource(tab, tenant, includeDiscarded) ? tab : null;
   } catch {
     return null;
   }
@@ -25,10 +25,10 @@ function sourceRef({ id, windowId }) {
   return { id, windowId };
 }
 
-export async function findSource(preferredTabId) {
+export async function findSource(preferredTabId, { includeDiscarded = false } = {}) {
   const tenant = await getTenantSettings();
   if (!tenant) return null;
-  const preferred = await getSource(preferredTabId, tenant);
+  const preferred = await getSource(preferredTabId, tenant, includeDiscarded);
   if (preferred) return sourceRef(preferred);
   if (!await hasSourceAccess()) return null;
 
@@ -37,7 +37,7 @@ export async function findSource(preferredTabId) {
     chrome.tabs.query({ url: originPattern }),
   ]);
   const sameWindow = tab => Number(tab.windowId === dashboard?.windowId);
-  const [selected] = tabs.filter(tab => isSource(tab, tenant)).sort((a, b) =>
+  const [selected] = tabs.filter(tab => isSource(tab, tenant, includeDiscarded)).sort((a, b) =>
     sameWindow(b) - sameWindow(a) ||
     Number(Boolean(b.active)) - Number(Boolean(a.active)) ||
     (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0) ||
@@ -84,6 +84,79 @@ export async function waitForSourceResult(operation, milliseconds, onTimeout) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+function refreshRoute(tab) {
+  return new URL(tab.url).hash.split('?')[0].replace(/\/$/, '');
+}
+
+const reloadableRoutes = new Set(['#/dashboard', '#/work', '#/exception', '#/my-forms', '#/approval']);
+
+async function reloadSourceTab(id) {
+  const tabUpdates = chrome.tabs.onUpdated;
+  let listener;
+  const loaded = new Promise(resolve => {
+    listener = (tabId, change) => {
+      if (tabId === id && change.status === 'complete') resolve();
+    };
+  });
+  tabUpdates.addListener(listener);
+  try {
+    return await waitForSourceResult(
+      Promise.all([chrome.tabs.reload(id), loaded]).then(() => true),
+      15000, () => false,
+    );
+  } finally {
+    tabUpdates.removeListener(listener);
+  }
+}
+
+export async function refreshSleepingSource(source, onRefreshing) {
+  const tenant = await getTenantSettings();
+  const getTab = async () => {
+    const tab = await getSource(source.id, tenant, true);
+    return tab?.windowId === source.windowId ? tab : null;
+  };
+  const unavailable = { error: 'SOURCE_UNAVAILABLE', message: sourceErrorMessages.SOURCE_UNAVAILABLE };
+  const current = await getTab();
+  if (!current) return unavailable;
+  if (!current.frozen && !current.discarded) return null;
+
+  const busy = { error: 'BUSY', message: '另一项 WE-Time 操作正在进行，请稍后刷新。' };
+  const loading = { error: 'SOURCE_LOADING', message: 'WE-Time 页面仍在加载，请稍后刷新。' };
+  const failed = { error: 'SOURCE_SLEEPING', message: '未能在后台恢复 WE-Time，请打开 WE-Time 确认页面状态。' };
+  const locks = navigator.locks;
+  if (!locks) return failed;
+  const options = { ifAvailable: true };
+  return locks.request('we-time-batch-leave', options, async leaveLock => {
+    if (!leaveLock) return busy;
+    return locks.request('we-time-batch-approval', options, async approvalLock => {
+      if (!approvalLock) return busy;
+      const tab = await getTab();
+      if (!tab || tab.url !== current.url) return unavailable;
+      if (tab.pendingUrl || tab.status === 'loading') return loading;
+      if (!tab.frozen && !tab.discarded) return null;
+      if (!reloadableRoutes.has(refreshRoute(tab))) {
+        return { error: 'DRAFT_OPEN', message: 'WE-Time 停在单据或表单页面，请先返回列表再刷新。' };
+      }
+      onRefreshing?.('正在后台刷新 WE-Time 页面…');
+      try {
+        if (!await reloadSourceTab(tab.id)) return failed;
+      } catch {
+        return failed;
+      }
+
+      const ready = await getTab();
+      if (!ready) return unavailable;
+      if (ready.pendingUrl || ready.status !== 'complete') return loading;
+      if (ready.frozen || ready.discarded) return failed;
+      const route = refreshRoute(ready);
+      if (['#/login', '#/sso', '#/oauth'].includes(route)) {
+        return { error: 'LOGIN_REQUIRED', message: 'WE-Time 登录已失效，请重新通过飞书连接。' };
+      }
+      return reloadableRoutes.has(route) ? { reloaded: true } : unavailable;
+    });
+  });
 }
 
 export async function openLogin({ active = true } = {}) {

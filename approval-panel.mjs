@@ -5,7 +5,7 @@ import { approvalApiRequest } from './approval-api-transport.mjs';
 import { readApprovalApi, readApprovalResultApi } from './approval-read-api.mjs';
 import { approvalReadRequest } from './approval-read-transport.mjs';
 import { adjacentChineseHolidays } from './china-holiday-calendar.mjs';
-import { findSource, runInSource, waitForSourceResult, watchSourceMessages } from './source-session.mjs';
+import { findSource, refreshSleepingSource, runInSource, waitForSourceResult, watchSourceMessages } from './source-session.mjs';
 import { createProgressCard, element } from './progress-card.mjs';
 
 const queueWaitMs = 35_000;
@@ -447,7 +447,7 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
     }
   }
 
-  async function refresh({ force = false, dismissProgress = false } = {}) {
+  async function refresh({ force = false, dismissProgress = false, recoverSleeping = false } = {}) {
     if (isBusy() || ui.dialog.open) return;
     if (dismissProgress) dismissBatchView();
     clearTimeout(followUpTimer);
@@ -457,10 +457,18 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
     if (!batch) reset();
     notify('正在读取 WE-Time 待审核清单…');
     try {
-      const source = await findCurrentSource();
+      const source = await findCurrentSource({ includeDiscarded: recoverSleeping });
       if (!source) {
         onConnectNeeded();
         return;
+      }
+      if (recoverSleeping) {
+        const recovery = await refreshSleepingSource(source, notify);
+        if (recovery?.error) {
+          readFailed(recovery);
+          return;
+        }
+        if (recovery?.reloaded) notify('正在读取 WE-Time 待审核清单…');
       }
       if (batch && batch.sourceId === source.id) {
         await navigator.locks.request(approvalLock, { ifAvailable: true }, async lock => {
@@ -991,7 +999,7 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
     }
   }
 
-  ui.refresh.addEventListener('click', () => refresh({ force: true, dismissProgress: true }));
+  ui.refresh.addEventListener('click', () => refresh({ force: true, dismissProgress: true, recoverSleeping: true }));
   ui.selectAll.addEventListener('change', () => {
     if (isQueueLocked()) return;
     selected = ui.selectAll.checked ? new Set(items.filter(item => !stillChecking.has(item.id)).map(item => item.id)) : new Set();
