@@ -6,6 +6,8 @@
 
 ## 本次更新（beta 0.5.10）
 
+[下载 0.5.10 扩展 ZIP](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.10/LarkGaiaAttendnceException.zip) · [查看图文安装说明](#安装与连接)
+
 - 「蓝光舰桥」改为固定背景。滚动表格时，星球和舰船留在原位，原来的「查看舷窗」和「返回工作台」按钮已移除。背景动效仍由右上角的同一个按钮控制。
 - [安装与连接](#安装与连接)新增三张图，标明要下载的 ZIP、Edge 加载扩展的位置和首次连接 WE-Time 的入口。
 - 发布前会自动检查 README 的版本和更新条目。漏写更新说明时，打包会停止。
@@ -153,4 +155,4 @@ AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub�
 1. 修改 `manifest.json` 的 `version` 和 `version_name`，再更新文首的 `## 本次更新（版本显示名）`。括号中填入完整的 `version_name`，下方用短横线列出本版改动。运行测试后提交。版本不符或缺少更新条目时，打包脚本会在签名前停止。
 2. 使用保存在仓库之外的同一把发行签名私钥运行 `python3 tools/package_release.py --signing-key /安全目录/发行签名.pem --output-dir dist --tag v版本号`。
 3. 建立版本对应的 GitHub Release，上传扩展 ZIP、CRX 和 `AEOMS-local-updater.zip`。更新助手 ZIP 应保留 `tools/` 目录及安装脚本、校验模块和打包模块。Beta 版本标为预发行版。
-4. 确认下载可用后，将生成的 `version.json` 和 `update.xml` 更新到主分支的 `releases/` 目录。请勿把签名私钥、个人登录信息或真实考勤数据提交到 GitHub。
+4. 确认下载可用后，同步更新 README 文首的 ZIP 下载链接，并将生成的 `version.json` 和 `update.xml` 更新到主分支的 `releases/` 目录。请勿把签名私钥、个人登录信息或真实考勤数据提交到 GitHub。
