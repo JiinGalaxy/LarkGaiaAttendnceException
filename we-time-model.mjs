@@ -28,11 +28,19 @@ function validId(value) {
   return typeof value === 'string' ? value.trim().length > 0 : Number.isSafeInteger(value);
 }
 
+const lateType = /^(?:迟到(?:旷工)?|旷工迟到|late(?: arrival)?|tardy)$/i;
+
+function normalizedType(type) {
+  return type.trim().replace(/\s*[(（]\s*(?:次|分钟|times?|min(?:ute)?s?)\s*[)）]$/i, '').trim();
+}
+
 function exceptionInterval(exception) {
   const { start, end, date, expected, actual, type } = exception;
   if (validTimestamp(start) && validTimestamp(end) && start < end) return [start, end];
   if (start || end || !validTime(expected) || !validTime(actual)) return [null, null];
-  if (type.startsWith('迟到') && expected < actual) return [`${date} ${expected}`, `${date} ${actual}`];
+  if ((type.startsWith('迟到') || lateType.test(normalizedType(type))) && expected < actual) {
+    return [`${date} ${expected}`, `${date} ${actual}`];
+  }
   if (type.startsWith('早退') && actual < expected) return [`${date} ${actual}`, `${date} ${expected}`];
   return [null, null];
 }
@@ -120,17 +128,16 @@ export function isPendingLeave(form) {
 }
 
 function normalizedExceptionTypes(row) {
-  return (row.types ?? []).filter(type => typeof type === 'string')
-    .map(type => type.trim().replace(/\s*[(（]\s*(?:次|分钟|times?|min(?:ute)?s?)\s*[)）]$/i, '').trim());
+  return (row.types ?? []).filter(type => typeof type === 'string').map(normalizedType);
 }
 
-const arrivalType = /^(?:上班未[刷打]卡(?:\s*Card Unread)?|迟到(?:旷工)?|旷工迟到|late(?: arrival)?|tardy|(?:Clock[- ]in|In) (?:Card Unread|Missing Punch)|Missing Clock[- ]in)$/i;
+const arrivalType = /^(?:上班未[刷打]卡(?:\s*Card Unread)?|(?:Clock[- ]in|In) (?:Card Unread|Missing Punch)|Missing Clock[- ]in)$/i;
 const departureType = /^(?:下班未[刷打]卡(?:\s*Card Unread)?|(?:下班)?早退(?:旷工)?|旷工早退|提前下班|early (?:leave|departure)|(?:Clock[- ]out|Out) (?:Card Unread|Missing Punch)|Missing Clock[- ]out)$/i;
 const absenceType = /^(?:旷工|absence|absenteeism)$/i;
 
 function explicitPunchDirections(row, types) {
   return {
-    morning: row.punchDirection === '上班' || types.some(type => arrivalType.test(type)),
+    morning: row.punchDirection === '上班' || types.some(type => arrivalType.test(type) || lateType.test(type)),
     afternoon: row.punchDirection === '下班' || types.some(type => departureType.test(type)),
   };
 }
@@ -291,22 +298,23 @@ export function planCalendarLeavePeriod(slot, kind, startClock, endClock) {
   return { start, end, minutes, incrementMinutes };
 }
 
+// WE-Time uses wall-clock values. Browser time zones must not change the duration.
+const toTime = value => Date.parse(value.replace(' ', 'T') + 'Z');
+
 export function planLeavePeriod(row, kind = 'transfer') {
   const period = row?.shiftLeave ?? row;
   if (!hasTimeRange(period)) return null;
   const incrementMinutes = leaveIncrementMinutes(kind);
   if (!incrementMinutes) return null;
 
-  // Treat WE-Time's wall-clock values as a continuous calendar without using the browser's timezone.
-  const toTime = value => Date.parse(value.replace(' ', 'T') + 'Z');
   const toTimestamp = value => new Date(value).toISOString().slice(0, 16).replace('T', ' ');
   const start = toTime(period.start);
   const end = toTime(period.end);
   const minute = 60_000;
   const step = 5 * minute;
   const increment = incrementMinutes * minute;
-  const types = row.types ?? [];
-  const isLate = types.some(type => /^(?:迟到|(?:late|tardy)\b)/i.test(type));
+  const types = normalizedExceptionTypes(row);
+  const isLate = types.some(type => /^(?:迟到|旷工迟到|(?:late|tardy)\b)/i.test(type));
   const isEarly = types.some(type => /^(?:早退|early (?:leave|departure)\b)/i.test(type));
   if (row.shiftLeave || (!isLate && !isEarly)) {
     return { start: period.start, end: period.end, minutes: (end - start) / minute, incrementMinutes: 0 };
@@ -336,6 +344,28 @@ export function leaveDescription(kind, minutes, manual = '') {
 
 export function findLeaveConflicts(period, forms) {
   return forms.filter(form => !isRetired(form) && overlaps(period, form));
+}
+
+export function planLateTransfers(rows, period, forms, checkCorrection = () => '') {
+  const entries = [];
+  const skipped = [];
+  for (const row of rows) {
+    if (!row.canApply || row.shiftLeave || !hasTimeRange(row) ||
+        row.date < period.start || row.date > period.end ||
+        row.start.slice(0, 10) !== row.date || row.end.slice(0, 10) !== row.date) continue;
+    const types = normalizedExceptionTypes(row);
+    if (!types.length || !types.every(type => lateType.test(type))) continue;
+    // Apply the one-hour limit before rounding to the A02 leave increment.
+    if (toTime(row.end) - toTime(row.start) > 60 * 60_000) continue;
+    const plan = planLeavePeriod(row, 'transfer');
+    if (!plan || findLeaveConflicts(plan, forms).length) continue;
+    const reason = checkCorrection(row) ||
+      (plan.end.slice(0, 10) > period.end ? '调休时段超出本周期' :
+        entries.some(entry => overlaps(entry.plan, plan)) ? '取整后与另一笔调休重叠' : '');
+    if (reason) skipped.push({ row, reason });
+    else entries.push({ row, plan });
+  }
+  return { entries, skipped };
 }
 
 export function buildAttendanceRows(exceptions, forms) {

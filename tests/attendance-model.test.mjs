@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { buildAttendanceCalendar, buildAttendanceRows, calendarLeaveFitsSlot, findLeaveConflicts,
-  hasCalendarSlotLeave, hasPendingLeaveForPunch, leaveDescription, planCalendarLeavePeriod, planLeavePeriod,
+  hasCalendarSlotLeave, hasPendingLeaveForPunch, leaveDescription, planCalendarLeavePeriod, planLateTransfers, planLeavePeriod,
   punchActionTimes, punchCorrectionTimes, punchFormsForRow, sortProcessingForms } from '../we-time-model.mjs';
 
 test('orders mixed processing forms by creation time and keeps undated cards in source order at the end', () => {
@@ -381,4 +381,52 @@ test('rechecks the longer annual leave against forms outside the transfer-leave 
   assert.deepEqual(findLeaveConflicts(planLeavePeriod(row, 'transfer'), forms), []);
   assert.deepEqual(findLeaveConflicts(planLeavePeriod(row, 'annual'), forms).map(form => form.id), ['within-annual']);
   assert.equal(planLeavePeriod(row, 'unknown'), null);
+});
+
+test('automatic transfers use actual lateness through 60 minutes, then round each A02 plan', () => {
+  const date = '2026-12-02';
+  const period = { start: '2026-12-01', end: '2026-12-31' };
+  const late = { date, type: '迟到(次)', expected: '09:00', actual: '09:07' };
+  const rows = buildAttendanceRows([
+    late, { ...late, type: '迟到旷工（分钟）' },
+    { ...late, expected: '14:00', actual: '14:53' },
+    { ...late, date: '2026-12-03', actual: '10:00' },
+    { ...late, date: '2026-12-04', actual: '10:01' },
+    { ...late, date: '2026-12-05', actual: '09:00' },
+    { ...late, date: '2026-12-06', type: '早退', actual: '08:55' },
+    { ...late, date: '2026-12-07', type: '上班未刷卡', actual: undefined },
+    { ...late, date: '2026-12-08', type: '旷工', start: '2026-12-08 09:00', end: '2026-12-08 09:18' },
+    { ...late, date: '2026-12-09', start: '2026-12-09 23:45', end: '2026-12-10 00:05' },
+    { ...late, date: '2026-11-30' },
+    { ...late, date: '2026-12-10', type: 'Late Arrival', start: '2026-12-10 08:33', end: '2026-12-10 09:33' },
+  ].map((item, id) => ({ ...item, id })), []);
+  assert.deepEqual(planLateTransfers(rows, period, []).entries.map(({ plan }) => [plan.start, plan.end, plan.minutes]), [
+    ['2026-12-10 08:30', '2026-12-10 10:00', 90],
+    ['2026-12-03 09:00', '2026-12-03 10:00', 60],
+    ['2026-12-02 09:00', '2026-12-02 09:30', 30],
+    ['2026-12-02 14:00', '2026-12-02 15:00', 60],
+  ]);
+});
+
+test('automatic transfers exclude mixed anomalies and conflicts even in the rounded part of a plan', () => {
+  const period = { start: '2026-12-01', end: '2026-12-31' };
+  const forms = ['ACTIVE', 'COMPLETED', 'CANCEL', 'REJECT', 'COMPLETING'].map((status, id) => ({
+    id, type: '年假', status, start: '2026-12-0' + (id + 1) + ' 09:15', end: '2026-12-0' + (id + 1) + ' 10:00',
+  }));
+  const rows = buildAttendanceRows([
+    ...[1, 2, 3, 4, 5, 6].map(id => ({ id, date: '2026-12-0' + id, type: '迟到', expected: '09:00', actual: '09:05' })),
+    { id: 7, date: '2026-12-03', type: '迟到', expected: '09:10', actual: '09:17' },
+    { id: 8, date: '2026-12-06', type: '早退', expected: '09:08', actual: '09:04' },
+  ], forms);
+  assert.deepEqual(planLateTransfers(rows, period, forms).entries.map(({ plan }) => plan.start),
+    ['2026-12-04 09:00', '2026-12-03 09:00']);
+});
+
+test('automatic transfers normalize labels and keep rounded leave within the attendance period', () => {
+  const rows = buildAttendanceRows([
+    { id: 1, date: '2026-12-01', type: ' 迟到(次) ', start: '2026-12-01 09:00', end: '2026-12-01 09:07' },
+    { id: 2, date: '2026-12-31', type: '迟到', expected: '23:50', actual: '23:57' },
+  ], []);
+  const period = { start: '2026-12-01', end: '2026-12-31' };
+  assert.deepEqual(planLateTransfers(rows, period, []).entries.map(({ plan }) => plan.end), ['2026-12-01 09:30']);
 });

@@ -2460,3 +2460,186 @@ test('stop verifies an in-flight submission and leaves the next selected record 
   assert.deepEqual(batch.read.at(-1), ['submitted-1']);
   assert.match(batch.byId('leave-queue-status').textContent, /已停止后续提交.*已提交 1.*未处理 1/);
 });
+
+for (const savedTheme of ['bridge', 'lunar', 'minimal']) {
+  test('automatic transfers preview all qualifying days independently of checkboxes and cancel safely in ' + savedTheme, async t => {
+    const entry = await workbench(t, {
+      savedTheme, browserNodeLists: true, leaveApi: 'accepted',
+      exceptionRows: [
+        exceptions[0], { ...exceptions[0], id: 'duplicate', type: '迟到(分钟)' },
+        { ...exceptions[1], actual: '10:00' },
+        { ...exceptions[0], id: 'second-slot', expected: '14:00', actual: '14:22' },
+        { ...exceptions[0], id: 'over', date: '2026-11-24', actual: '10:01' },
+        { ...exceptions[0], id: 'early', date: '2026-11-23', type: '早退', actual: '08:50' },
+      ],
+    });
+    await entry.whenIdle();
+    const { byId } = entry;
+    const kind = byId('leave-batch-kind');
+    kind.value = 'annual';
+    await kind.dispatch('change');
+    assert.equal(byId('leave-batch-start').disabled, true);
+    assert.equal(byId('leave-auto-start').disabled, false);
+    await byId('leave-auto-start').click();
+    assert.equal(byId('calendar-batch-dialog').open, true);
+    const summary = byId('calendar-batch-summary').textContent;
+    assert.match(summary, /2 天异常，共请调休假 2 小时。是否提交？/);
+    assert.match(summary, /3 笔/);
+    assert.match(summary, /A02/);
+    assert.match(summary, /2026-11-26 09:00.*09:30/);
+    assert.doesNotMatch(summary, /2026-11-2[34]/);
+    assert.deepEqual(entry.steps, ['read']);
+    await byId('calendar-batch-cancel').click();
+    assert.equal(byId('calendar-batch-dialog').open, false);
+    assert.equal(kind.value, 'annual');
+    assert.deepEqual(entry.apiRequests, []);
+    assert.deepEqual(entry.requests, []);
+    assert.deepEqual(entry.steps, ['read']);
+  });
+}
+
+test('automatic transfers confirm once, submit A02 sequentially and refresh once for the whole batch', async t => {
+  const entry = await workbench(t, {
+    savedTheme: 'minimal', leaveApi: 'accepted', holdFirstSubmission: true,
+    exceptionRows: [exceptions[0], { ...exceptions[1], type: '迟到旷工(分钟)', actual: '09:53' }],
+  });
+  await entry.whenIdle();
+  const { byId } = entry;
+  byId('leave-batch-kind').value = 'annual';
+  byId('batch-leave-description').value = '  申请调休  ';
+  await byId('leave-auto-start').click();
+  assert.match(byId('calendar-batch-summary').textContent, /2 天异常，共请调休假 1\.5 小时/);
+  assert.match(byId('calendar-batch-summary').textContent, /申请调休/);
+  assert.equal(entry.apiRequests.length, 0);
+  const submission = byId('calendar-batch-confirm').click();
+  try {
+    await waitUntil(() => entry.apiRequests.length === 1, 'first A02 request');
+    assert.equal(byId('leave-auto-start').disabled, true);
+    assert.equal(byId('calendar-batch-dialog').open, false);
+    await byId('calendar-batch-confirm').click();
+  } finally {
+    entry.releaseFirstSubmission();
+    await submission;
+  }
+  assert.deepEqual(entry.apiRequests.map(({ kind, row, description }) => [kind, row.end, description]), [
+    ['transfer', newer + ' 09:30', '申请调休'], ['transfer', older + ' 10:00', '申请调休'],
+  ]);
+  assert.deepEqual(entry.steps, ['read', 'read', 'api ' + newer, 'api ' + older, 'read']);
+  assert.equal(entry.readOptions[1].refreshForms, true);
+  assert.equal(entry.readOptions[1].includePunches, true);
+  assert.equal(entry.readOptions.at(-1).refreshForms, true);
+});
+
+test('automatic transfers recheck leave and arrival punches without adding unreviewed requests', async t => {
+  const entry = await workbench(t, { savedTheme: 'bridge', leaveApi: 'accepted',
+    initialForms: [{ ...existingLeave, id: 'cancelled', status: 'CANCEL' }],
+    initialPunchForms: [{ id: 'out', date: older, time: '18:00', status: 'ACTIVE' }],
+  });
+  await entry.whenIdle();
+  const { byId } = entry;
+  await byId('leave-auto-start').click();
+  assert.match(byId('calendar-batch-summary').textContent, /2 天异常/);
+  entry.addOfficialForm(existingLeave);
+  entry.addOfficialPunchForm({ id: 'correction', date: older, time: '09:00', status: 'ACTIVE' });
+  await byId('calendar-batch-confirm').click();
+  assert.deepEqual(entry.apiRequests, []);
+  assert.deepEqual(entry.requests, []);
+  assert.match(byId('leave-queue-status').textContent, /已跳过 2/);
+  await byId('leave-auto-start').click();
+  assert.equal(byId('calendar-batch-dialog').open, false);
+  assert.deepEqual(entry.steps, ['read', 'read']);
+});
+
+test('automatic transfers use the official read APIs and only submit the reviewed, still eligible subset', async t => {
+  const entry = await workbench(t, { savedTheme: 'bridge', attendanceApi: true, leaveApi: 'accepted',
+    exceptionRows: [...exceptions, { ...exceptions[0], date: '2026-11-24', actual: '10:01' }],
+    initialPunchForms: [{ id: 'punch1', date: older, time: '09:00', status: 'CANCEL' }],
+  });
+  await entry.whenIdle();
+  const { byId } = entry;
+  await byId('leave-auto-start').click();
+  assert.match(byId('calendar-batch-summary').textContent, /2 天异常，共请调休假 1 小时/);
+  assert.match(byId('calendar-batch-summary').textContent, /迟到申请调休/);
+  entry.addOfficialForm(existingLeave);
+  await byId('calendar-batch-confirm').click();
+  assert.deepEqual(entry.apiRequests.map(({ row, kind, description }) => [row.date, kind, description]),
+    [[older, 'transfer', '迟到申请调休']]);
+  assert.equal(entry.attendanceApiCalls.filter(request => request.op === 'exception-details').length, 3);
+  assert.match(byId('leave-queue-status').textContent, /已提交 1 · 已跳过 1/);
+});
+
+test('automatic transfers discard stale reviews and keep manual calendar selection and labels intact', async t => {
+  const entry = await workbench(t, { savedTheme: 'minimal', leaveApi: 'accepted' });
+  await entry.whenIdle();
+  const { byId } = entry;
+  await byId('calendar-leave-select-all').click();
+  await byId('leave-auto-start').click();
+  byId('batch-leave-description').value = '新的说明';
+  await byId('calendar-batch-confirm').click();
+  assert.match(byId('notice').textContent, /已变化/);
+  assert.deepEqual(entry.steps, ['read']);
+  await byId('leave-auto-start').click();
+  byId('calendar-batch-dialog').close();
+  await byId('calendar-batch-dialog').dispatch('close');
+  await byId('calendar-batch-confirm').click();
+  assert.deepEqual(entry.steps, ['read']);
+  assert.equal(byId('calendar-leave-select-all').checked, true);
+  await byId('leave-batch-start').click();
+  assert.equal(byId('calendar-batch-title').textContent, '核对批量请假');
+  assert.equal(byId('calendar-batch-confirm').textContent, '确认批量提交');
+  assert.doesNotMatch(byId('calendar-batch-summary').textContent, /60 分钟以内/);
+  await byId('calendar-batch-cancel').click();
+  assert.deepEqual(entry.steps, ['read']);
+});
+
+test('automatic transfers check the corresponding arrival, not an unrelated shift on the same date', async t => {
+  const entry = await workbench(t, { leaveApi: 'accepted',
+    exceptionRows: [
+      { ...exceptions[0], expected: '08:30', actual: '08:48' },
+      { ...exceptions[1], expected: '14:00', actual: '14:15' },
+    ],
+    initialPunchForms: [
+      { id: 'first', date: newer, time: '08:30', direction: 'arrival', status: 'COMPLETED' },
+      { id: 'second', date: older, time: '09:00', direction: 'arrival', status: 'ACTIVE' },
+    ],
+  });
+  await entry.whenIdle();
+  await entry.byId('leave-auto-start').click();
+  assert.match(entry.byId('calendar-batch-summary').textContent, /1 天异常，共请调休假 0\.5 小时/);
+  await entry.byId('calendar-batch-confirm').click();
+  assert.deepEqual(entry.apiRequests.map(({ row }) => row.start), [older + ' 14:00']);
+});
+
+test('automatic transfers protect recent corrections and skip dates with incomplete punch data at preflight', async t => {
+  const entry = await workbench(t, { leaveApi: 'accepted',
+    punchWriteHolds: { ['2 ' + newer + ' 09:00']: Date.now() + 60_000 },
+  });
+  await entry.whenIdle();
+  await entry.byId('leave-auto-start').click();
+  assert.match(entry.byId('calendar-batch-summary').textContent, /1 天异常，共请调休假 0\.5 小时/);
+  entry.addOfficialPunchForm({ id: 'new-punch', date: older, time: '09:00', status: 'ACTIVE' });
+  entry.hidePunchesOnPartialRead();
+  await entry.byId('calendar-batch-confirm').click();
+  assert.deepEqual(entry.apiRequests, []);
+  assert.deepEqual(entry.requests, []);
+  assert.match(entry.byId('leave-queue-status').textContent, /已跳过 1/);
+  await entry.byId('leave-auto-start').click();
+  assert.equal(entry.byId('calendar-batch-dialog').open, false);
+  assert.match(entry.byId('notice').textContent, /补卡记录未读齐/);
+});
+
+test('automatic transfers never include early departures even if selected in the manual batch', async t => {
+  const entry = await workbench(t, {
+    savedTheme: 'bridge', leaveApi: 'accepted', attendanceApi: true,
+    exceptionRows: [exceptions[0], { ...exceptions[1], type: '早退(次)', expected: '18:00', actual: '17:50' }],
+  });
+  await entry.selectBatch('annual');
+  const { byId } = entry;
+  await byId('leave-auto-start').click();
+  assert.match(byId('calendar-batch-summary').textContent, /1 天异常，共请调休假 0\.5 小时/);
+  assert.doesNotMatch(byId('calendar-batch-summary').textContent, /17:50|18:00|2026-11-25/);
+  await byId('calendar-batch-confirm').click();
+  assert.deepEqual(entry.apiRequests.map(({ kind, row }) => [kind, row.date]), [['transfer', newer]]);
+  assert.equal(byId('leave-batch-kind').value, 'annual');
+  assert.equal(byId('leave-batch-count').textContent, '已选 1 条异常');
+});

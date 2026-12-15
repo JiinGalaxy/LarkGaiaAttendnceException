@@ -17,7 +17,7 @@ import {
 import { createProgressCard, element } from './progress-card.mjs';
 import {
   buildAttendanceRows, findLeaveConflicts, hasCalendarSlotException, hasCalendarSlotLeave, hasPendingLeaveForPunch, leaveDescription,
-  planCalendarLeavePeriod, planLeavePeriod,
+  planCalendarLeavePeriod, planLateTransfers, planLeavePeriod,
   punchActionTimes, punchCorrectionTimes, punchFormsForRow, sortProcessingForms, STATUS_LABELS,
 } from './we-time-model.mjs';
 import { createApprovalPanel } from './approval-panel.mjs';
@@ -53,6 +53,8 @@ const ui = {
   batchKind: byId('leave-batch-kind'),
   batchDescription: byId('batch-leave-description'),
   batchStart: byId('leave-batch-start'),
+  autoStart: byId('leave-auto-start'),
+  calendarBatchTitle: byId('calendar-batch-title'),
   calendarBatchDialog: byId('calendar-batch-dialog'),
   calendarBatchSummary: byId('calendar-batch-summary'),
   calendarBatchCancel: byId('calendar-batch-cancel'),
@@ -102,7 +104,7 @@ let busy = false;
 let tenantConfigured = false;
 let requiresRefresh = false;
 let pending = null;
-let calendarBatchReview = null;
+let leaveBatchReview = null;
 let attendanceSnapshot = null;
 let activeBatch = null;
 let displayedBatch = null;
@@ -405,8 +407,7 @@ function recentPunchWrite(key, change) {
   }
 }
 
-function matchingPunch(records, date, time) {
-  const direction = time === '09:00' ? 'arrival' : 'departure';
+function matchingPunch(records, date, time, direction = time === '09:00' ? 'arrival' : 'departure') {
   return records.filter(form => form.date === date && form.time === time &&
     (!form.direction || form.direction === direction) &&
     ['ACTIVE', 'COMPLETING', 'COMPLETED'].includes(form.status));
@@ -735,6 +736,7 @@ function syncLeaveSelection() {
   ui.batchKind.disabled = locked || !canChoose;
   ui.batchDescription.disabled = locked || !eligible;
   ui.batchStart.disabled = locked || count === 0;
+  ui.autoStart.disabled = locked || !attendanceSnapshot || snapshotTabId === null;
   ui.batchCount.textContent = `已选 ${count} 条异常`;
 }
 
@@ -1453,6 +1455,7 @@ async function readAttendanceSnapshot(source, period, options) {
     throw new Error(result?.message || '未读齐 WE-Time 的异常或请假单。');
   }
   if (!samePeriod(period, snapshot.result.period)) throw new Error('考勤周期已变化，请刷新后重新选择。');
+  if (options?.includePunches) storePunchRecordView(source.id, result);
   showResults(snapshot, source.id);
   return snapshot;
 }
@@ -1637,8 +1640,9 @@ async function submitLeaveBatch(batch) {
   const { tabId, period, kind } = batch;
   const source = await findSource(tabId);
   if (source?.id !== tabId) throw new Error('原 WE-Time 标签页已关闭或切换，请重新连接。');
-  const calendarRequest = batch.entries.some(entry => entry.calendarSlot);
-  const snapshot = await readAttendanceSnapshot(source, period, calendarRequest ? { refreshForms: true } : undefined);
+  const options = batch.automatic ? { refreshForms: true, includePunches: true }
+    : batch.entries.some(entry => entry.calendarSlot) ? { refreshForms: true } : undefined;
+  const snapshot = await readAttendanceSnapshot(source, period, options);
   batch.before = snapshot;
   const acceptedPeriods = [];
   let paused = false;
@@ -1649,6 +1653,12 @@ async function submitLeaveBatch(batch) {
     renderLeaveBatch(batch, heading);
     let mayHaveSubmitted = false;
     try {
+      const correction = batch.automatic && arrivalCorrectionConflict(entry.row);
+      if (correction) {
+        entry.state = 'skipped';
+        entry.message = `已跳过，${correction}。`;
+        continue;
+      }
       const action = validateLeaveRequest(entry, snapshot, kind, batch.description);
       const batchConflict = action?.row && findLeaveConflicts(action.row, acceptedPeriods).length > 0;
       if (!action || action.error || batchConflict) {
@@ -1713,7 +1723,7 @@ function notifySingleLeave(batch) {
   if (message) notify(message, 'warning');
 }
 
-async function runLeaveRequests({ entries, description, kind, tabId, period, single = false }) {
+async function runLeaveRequests({ entries, description, kind, tabId, period, single = false, automatic = false }) {
   setBusy(true);
   try {
     await navigator.locks.request('we-time-batch-leave', { ifAvailable: true }, async lock => {
@@ -1722,7 +1732,7 @@ async function runLeaveRequests({ entries, description, kind, tabId, period, sin
         return;
       }
       clearDisplayedBatch();
-      const batch = { entries, description, kind, tabId, period, single, stop: false, recheckAttempt: 0, recheckTimer: null };
+      const batch = { entries, description, kind, tabId, period, single, automatic, stop: false, recheckAttempt: 0, recheckTimer: null };
       displayedBatch = batch;
       activeBatch = batch;
       let heading;
@@ -1763,51 +1773,92 @@ function leaveBatchEntries(kind, calendar) {
     .map(row => ({ row, plan: planLeavePeriod(row, kind), calendarSlot: choices.get(row.id).calendarSlot }));
 }
 
-function dismissCalendarBatch() {
-  calendarBatchReview = null;
+function arrivalCorrectionConflict(row) {
+  if (punchRecordView.tabId !== snapshotTabId || !punchRecordView.completeDates.has(row.date)) {
+    return '补卡记录未读齐，请刷新核对';
+  }
+  const time = row.start.slice(11);
+  const records = punchRecordView.byDate.get(row.date) ?? [];
+  if (matchingPunch(records, row.date, time, 'arrival').length) return '上班补卡正在审核或已通过';
+  if (recentPunchWrite(punchKey(snapshotTabId, row.date, time))) return '正在等待上班补卡回执';
+  return '';
+}
+
+function automaticTransferReview() {
+  const { rows, result: { period, forms } } = attendanceSnapshot;
+  return planLateTransfers(rows, period, forms, arrivalCorrectionConflict);
+}
+
+function batchDescription(automatic) {
+  return ui.batchDescription.value.trim() || (automatic ? '迟到申请调休' : '');
+}
+
+function dismissLeaveBatch() {
+  leaveBatchReview = null;
   ui.calendarBatchDialog.close();
 }
 
-async function startLeaveBatch() {
-  if (busy || requiresRefresh || snapshotTabId === null || !attendanceSnapshot ||
+function batchReviewSummary({ entries, automatic, kind, description }, skipped) {
+  const lines = [];
+  if (automatic) {
+    const days = new Set(entries.map(entry => entry.row.date)).size;
+    const minutes = entries.reduce((total, entry) => total + entry.plan.minutes, 0);
+    lines.push(`本次有 ${days} 天异常，共请调休假 ${minutes / 60} 小时。是否提交？`,
+      `仅处理迟到 60 分钟以内 · 调休假（A02） · 共 ${entries.length} 笔`);
+  } else {
+    lines.push(`共 ${entries.length} 条 · ${leaveKinds[kind]}`);
+  }
+  lines.push(`请假说明 ${description || '按每笔时长填写'}`, '',
+    ...entries.map(({ plan }) => displayInterval(plan.start, plan.end)));
+  if (skipped.length) lines.push('', '以下记录不提交', ...skipped.map(({ row, reason }) => `${row.start} · ${reason}`));
+  return lines.join('\n');
+}
+
+async function startLeaveBatch(automatic) {
+  if (activeView !== 'attendance' || busy || requiresRefresh || snapshotTabId === null || !attendanceSnapshot ||
       ui.dialog.open || ui.calendarBatchDialog.open) return;
-  const kind = ui.batchKind.value;
+  const kind = automatic ? 'transfer' : ui.batchKind.value;
   if (!Object.hasOwn(leaveKinds, kind)) return;
-  const description = ui.batchDescription.value.trim();
+  const description = batchDescription(automatic);
   if (description.length > descriptionLimit) {
     notify('请假说明最多 200 字。', 'warning');
     return;
   }
   const calendar = calendarVisible();
-  const entries = leaveBatchEntries(kind, calendar);
-  if (!entries.length) return;
-  const batch = { entries, description, kind, tabId: snapshotTabId, period: attendanceSnapshot.result.period };
-  if (!calendar) return runLeaveRequests(batch);
+  const { entries, skipped } = automatic ? automaticTransferReview()
+    : { entries: leaveBatchEntries(kind, calendar), skipped: [] };
+  if (!entries.length) {
+    if (!automatic) return;
+    const reasons = [...new Set(skipped.map(item => item.reason))].join('。');
+    notify(reasons ? `本次没有可提交的调休申请。${reasons}。` : '本周期没有可自动申请调休的迟到异常（60 分钟以内）。');
+    return;
+  }
+  const batch = { entries, description, kind, automatic, tabId: snapshotTabId, period: attendanceSnapshot.result.period };
+  if (!automatic && !calendar) return runLeaveRequests(batch);
 
-  calendarBatchReview = { snapshot: attendanceSnapshot, batch };
-  ui.calendarBatchSummary.textContent = [
-    `共 ${entries.length} 条 · ${leaveKinds[kind]}`,
-    `请假说明 ${description || '按每笔时长填写'}`,
-    ...entries.map(({ plan }) => displayInterval(plan.start, plan.end)),
-  ].join('\n');
+  leaveBatchReview = { snapshot: attendanceSnapshot, batch };
+  ui.calendarBatchTitle.textContent = automatic ? '自动处理迟到异常' : '核对批量请假';
+  ui.calendarBatchConfirm.textContent = automatic ? '确认提交' : '确认批量提交';
+  ui.calendarBatchSummary.textContent = batchReviewSummary(batch, skipped);
   ui.calendarBatchDialog.showModal();
 }
 
-async function confirmCalendarBatch() {
-  const reviewed = calendarBatchReview;
+async function confirmLeaveBatch() {
+  const reviewed = leaveBatchReview;
   if (!reviewed || !ui.calendarBatchDialog.open || busy || requiresRefresh) return;
-  dismissCalendarBatch();
+  dismissLeaveBatch();
   const { snapshot, batch } = reviewed;
-  if (snapshot !== attendanceSnapshot || snapshotTabId !== batch.tabId || !calendarVisible() ||
-      batch.kind !== ui.batchKind.value || batch.description !== ui.batchDescription.value.trim()) {
+  if (activeView !== 'attendance' || snapshot !== attendanceSnapshot || snapshotTabId !== batch.tabId ||
+      (!batch.automatic && (!calendarVisible() || batch.kind !== ui.batchKind.value)) ||
+      batch.description !== batchDescription(batch.automatic)) {
     notify('批量请假内容已变化，请重新核对。', 'warning');
     return;
   }
-  const current = leaveBatchEntries(batch.kind, true);
+  const current = batch.automatic ? automaticTransferReview().entries : leaveBatchEntries(batch.kind, true);
   if (current.length !== batch.entries.length || !current.every(({ row, plan, calendarSlot }, index) => {
     const entry = batch.entries[index];
     return row === entry.row && samePeriod(plan, entry.plan) &&
-      calendarSlot.time === entry.calendarSlot.time && calendarSlot.fullShift === entry.calendarSlot.fullShift;
+      calendarSlot?.time === entry.calendarSlot?.time && calendarSlot?.fullShift === entry.calendarSlot?.fullShift;
   })) {
     notify('所选异常已变化，请重新核对批量请假。', 'warning');
     return;
@@ -2100,11 +2151,12 @@ for (const [control, calendar] of [[ui.selectAll, false], [ui.calendarSelectAll,
   });
 }
 ui.batchKind.addEventListener('change', syncLeaveSelection);
-ui.batchStart.addEventListener('click', startLeaveBatch);
-ui.calendarBatchCancel.addEventListener('click', dismissCalendarBatch);
-ui.calendarBatchConfirm.addEventListener('click', confirmCalendarBatch);
+ui.batchStart.addEventListener('click', () => startLeaveBatch(false));
+ui.autoStart.addEventListener('click', () => startLeaveBatch(true));
+ui.calendarBatchCancel.addEventListener('click', dismissLeaveBatch);
+ui.calendarBatchConfirm.addEventListener('click', confirmLeaveBatch);
 ui.calendarBatchDialog.addEventListener('close', () => {
-  if (!ui.calendarBatchDialog.open) calendarBatchReview = null;
+  if (!ui.calendarBatchDialog.open) leaveBatchReview = null;
 });
 ui.batchStop.addEventListener('click', () => {
   if (!activeBatch) return;
