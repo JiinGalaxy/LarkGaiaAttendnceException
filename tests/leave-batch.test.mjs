@@ -828,27 +828,23 @@ test('manual refresh shows matched forms from loaded pages while the incomplete 
   assert.equal(rows.querySelectorAll('.leave-select-row').filter(box => !box.disabled).length, 1);
 });
 
-test('expanding the bridge and switching themes leaves the current attendance work untouched', async t => {
+test('the bridge is a background and uses the shared motion preference across themes', async t => {
   const entry = await workbench(t, { reducedMotion: true });
   await entry.whenIdle();
+  assert.equal(entry.byId('bridge-toggle'), null);
+  assert.ok(entry.byId('bridge-atmosphere'));
   const row = entry.byId('rows').querySelectorAll('.leave-select-row')[0];
   await row.click();
-  const viewport = entry.byId('bridge-toggle');
-  assert.ok(viewport, 'the bridge needs a viewport control');
-  assert.equal(viewport.getAttribute('aria-expanded'), 'false');
-  await viewport.click();
-  assert.equal(viewport.getAttribute('aria-expanded'), 'true');
-  assert.match(viewport.textContent, /返回工作台/);
-  await viewport.click();
-  assert.equal(viewport.getAttribute('aria-expanded'), 'false');
-  await viewport.click();
   const selector = entry.byId('workbench-theme');
+  const motion = entry.byId('background-motion');
+  await motion.click();
   for (const theme of ['lunar', 'minimal', 'bridge']) {
     selector.value = theme;
     await selector.dispatch('change');
-    assert.equal(viewport.getAttribute('aria-expanded'), 'false');
-    assert.equal(entry.body.dataset.backgroundMotion, 'paused');
+    assert.equal(entry.body.dataset.backgroundMotion, 'playing');
   }
+  await motion.click();
+  assert.equal(entry.body.dataset.backgroundMotion, 'paused');
   assert.equal(row.checked, true);
   assert.equal(entry.read.length, 1);
   assert.deepEqual(entry.requests, []);

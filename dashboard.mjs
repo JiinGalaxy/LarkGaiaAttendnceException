@@ -1966,18 +1966,11 @@ for (const [index, tab] of tabs.entries()) {
   });
 }
 
-function setupBridgeViewport() {
-  const toggle = byId('bridge-toggle');
+function setupBridgeWeather() {
   let weather;
-  const expand = open => {
-    toggle.setAttribute('aria-expanded', String(open));
-    toggle.textContent = open ? '返回工作台' : '查看舷窗';
-  };
-  toggle.addEventListener('click', () => expand(toggle.getAttribute('aria-expanded') !== 'true'));
   return () => {
     const { workbenchTheme, backgroundMotion } = document.body.dataset;
     if (workbenchTheme !== 'bridge') {
-      expand(false);
       weather?.destroy();
       weather = undefined;
       return;
@@ -2065,7 +2058,7 @@ async function reloadExtensionWhenIdle(_version, prepare) {
   });
 }
 
-const syncBridge = setupBridgeViewport();
+const syncBridge = setupBridgeWeather();
 setupWorkbenchTheme(syncBridge);
 setupBackgroundMotion(syncBridge);
 if (typeof ResizeObserver === 'function') {

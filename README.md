@@ -4,17 +4,43 @@
 
 这是一个 Microsoft Edge 扩展，用于处理 WE-Time 考勤异常、请假、补卡和审批。扩展复用飞书官方登录，不索取密码。接口不可用时，会通过已登录的 WE-Time 标签页核对或补齐。请先确认你的组织允许安装第三方扩展。
 
-右上角的「外观」可切换「蓝光舰桥」「月面终端」和「极简」，切换时会保留当前页面和勾选项。下次打开工作台时会沿用上次的外观。
+## 本次更新（beta 0.5.10）
 
-在「蓝光舰桥」中，点「查看舷窗」可以放大星球和舰船，点「返回工作台」恢复原来的视图。「暂停背景动效」会停住星球上的风暴、云带和舰船灯光，也适用于月面终端的星空和小行星。
+- 「蓝光舰桥」改为固定背景。滚动表格时，星球和舰船留在原位，原来的「查看舷窗」和「返回工作台」按钮已移除。背景动效仍由右上角的同一个按钮控制。
+- [安装与连接](#安装与连接)新增三张图，标明要下载的 ZIP、Edge 加载扩展的位置和首次连接 WE-Time 的入口。
+- 发布前会自动检查 README 的版本和更新条目。漏写更新说明时，打包会停止。
 
 ## 安装与连接
 
-**固德威员工安装后可直接连接 WE-Time，无需手填企业代码和飞书应用 ID。** 安装包里的这两项公开标识用于打开固德威的飞书应用。每位员工仍需用自己的飞书账号登录。
+以下步骤适用于 Windows 和 macOS 上的 Microsoft Edge。**固德威员工无需填写企业代码和飞书应用 ID**，用自己的飞书账号登录即可。
 
-1. 从 [GitHub Releases](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases) 下载 `LarkGaiaAttendnceException.zip` 并解压。
-2. 在 Edge 打开 `edge://extensions`，开启「开发人员模式」，点「加载解压缩的扩展」，选中含 `manifest.json` 的文件夹。
-3. 点扩展图标打开工作台。首次使用时，点「连接 WE-Time」，按提示允许访问 WE-Time，并在需要时完成飞书登录。看到当前考勤周期和「我的异常」后即可使用。
+### 第一步　下载并解压
+
+打开 [GitHub 发行页](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases)，在最新版本的 **Assets** 下下载 **`LarkGaiaAttendnceException.zip`**。首次安装只需要这一个文件。`AEOMS-local-updater.zip` 用于[配置一键更新](#解压版一键更新)，`Source code` 是源码包。
+
+将 ZIP 解压到准备长期保留的文件夹。打开文件夹，确认能直接看到 `manifest.json`。如果里面还有一层同名文件夹，就再打开一层。
+
+![下载和解压示意图，左侧标出插件 ZIP，右侧标出包含 manifest.json 的文件夹](docs/images/install-download.png)
+
+### 第二步　在 Edge 加载扩展
+
+1. 在 Edge 地址栏输入 `edge://extensions`，按回车键。
+2. 开启「开发人员模式」，点击「加载解压缩的扩展」。
+3. 选中上一步**包含 `manifest.json` 的文件夹**。看到「AEOMS 飞书盖亚考勤异常处理工具」且右侧开关已打开，就安装好了。
+
+![Edge 扩展管理页示意图，先打开左下角的开发人员模式，再点上方的加载解压缩的扩展](docs/images/install-edge.png)
+
+Edge 会从这个文件夹运行扩展。安装后可以删除 ZIP，**请勿移动或删除解压后的文件夹**。
+
+如果找不到按钮，可对照[微软的 Edge 安装指引](https://learn.microsoft.com/zh-cn/microsoft-edge/extensions/getting-started/extension-sideloading)。如果公司策略禁用了开发人员模式，请联系 IT 管理员。
+
+### 第三步　连接 WE-Time
+
+1. 点击 Edge 工具栏上的「扩展」拼图图标，选择 AEOMS。若工作台已显示考勤周期和「我的异常」，就可以直接使用。
+2. 点击「连接 WE-Time」，按 Edge 提示允许访问 `feishu30.gaiaworkforce.com`。如果出现飞书登录页，用自己的账号登录。
+3. 登录后，工作台会自动读取考勤记录。看到考勤周期和「我的异常」就表示连接成功。
+
+![AEOMS 首次连接界面，连接 WE-Time 按钮位于考勤异常工作台标题下方](docs/images/install-connect.jpg)
 
 工作台每次打开都会先核对飞书登录状态。升级时会保留你在当前浏览器配置文件中保存的连接设置。换电脑或浏览器配置文件后，如果没有保存过设置，插件会使用固德威的默认值。
 
@@ -30,6 +56,12 @@
 只复制参数值。完整链接可能包含临时登录凭证，请勿转发，也不要填写应用密钥。如果找不到这两项，请向组织的飞书或考勤管理员确认。
 
 点「保存设置」，看到「设置已保存」后点「打开工作台」，按提示连接 WE-Time。
+
+### 外观与背景动效
+
+右上角的「外观」可切换「蓝光舰桥」「月面终端」和「极简」，切换时会保留当前页面和勾选项。下次打开工作台时会沿用上次的外观。
+
+滚动表格时，「蓝光舰桥」的星球和舰船固定在窗口背景中。点右上角的「暂停背景动效」可同时暂停风暴、云带、星光和舰船灯光，点「播放背景动效」即可恢复。切换到「月面终端」时会沿用同一设置。
 
 ## 异常处理
 
@@ -116,7 +148,9 @@ AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub�
 
 ### 维护者发布
 
-1. 更新 `manifest.json` 的 `version` 和 `version_name`，运行测试并提交源代码。
+**每次更新都要把 README.md 和代码一起提交。** 如果操作步骤或界面有变化，请同步修改对应的说明和配图。
+
+1. 修改 `manifest.json` 的 `version` 和 `version_name`，再更新文首的 `## 本次更新（版本显示名）`。括号中填入完整的 `version_name`，下方用短横线列出本版改动。运行测试后提交。版本不符或缺少更新条目时，打包脚本会在签名前停止。
 2. 使用保存在仓库之外的同一把发行签名私钥运行 `python3 tools/package_release.py --signing-key /安全目录/发行签名.pem --output-dir dist --tag v版本号`。
 3. 建立版本对应的 GitHub Release，上传扩展 ZIP、CRX 和 `AEOMS-local-updater.zip`。更新助手 ZIP 应保留 `tools/` 目录及安装脚本、校验模块和打包模块。Beta 版本标为预发行版。
 4. 确认下载可用后，将生成的 `version.json` 和 `update.xml` 更新到主分支的 `releases/` 目录。请勿把签名私钥、个人登录信息或真实考勤数据提交到 GitHub。

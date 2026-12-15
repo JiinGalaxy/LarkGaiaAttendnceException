@@ -86,6 +86,30 @@ def signed_crx(archive, signing_key):
     return struct.pack("<4sII", b"Cr24", 3, len(header)) + header + archive, extension_id
 
 
+def validate_release_readme(source, manifest):
+    """Require a visible release note for this build, outside comments and examples."""
+    version = manifest["version"]
+    name = manifest.get("version_name", version)
+    if not isinstance(name, str) or not re.search(rf"(?<![\d.]){re.escape(version)}(?![\d.])", name):
+        raise ValueError(f"manifest.json 的 version_name 必须包含当前版本号 {version}。")
+
+    path = source / "README.md"
+    heading = f"## 本次更新（{name}）"
+    instructions = f"请在 README.md 中保留一个「{heading}」标题，并在下面用「- 」列出本次改动。"
+    if not path.is_file():
+        raise ValueError(instructions)
+    text = path.read_text(encoding="utf-8")
+    text = re.sub(r"(?ms)^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?^ {0,3}\1[ \t]*$", "", text)
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
+    sections = re.split(r"(?m)^(?=#{1,6}[ \t])", text)
+    updates = [part for part in sections if part.startswith("## 本次更新")]
+    if len(updates) != 1:
+        raise ValueError(instructions)
+    title, _, body = updates[0].partition("\n")
+    if title.strip() != heading or not re.search(r"(?m)^- [ \t]*\S", body):
+        raise ValueError(instructions)
+
+
 def package(source, signing_key, output_directory, tag):
     repository_root = next(
         (parent for parent in (source, *source.parents) if (parent / ".git").exists()),
@@ -107,6 +131,7 @@ def package(source, signing_key, output_directory, tag):
     tag = tag or f"v{version}"
     if tag != f"v{version}":
         raise ValueError(f"Release tag must match the extension version: v{version}.")
+    validate_release_readme(source, manifest)
 
     # The ZIP supports developer-mode unpacked installation. The CRX uses the
     # browser's updater when installed in an eligible managed environment.

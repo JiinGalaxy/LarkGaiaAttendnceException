@@ -10,6 +10,8 @@ import unittest
 from xml.etree import ElementTree
 import zipfile
 
+import package_release
+
 
 SCRIPT = Path(__file__).with_name("package_release.py")
 PROJECT = "LarkGaiaAttendnceException"
@@ -41,6 +43,48 @@ def read_bytes_fields(data):
 
 
 class PackageReleaseTest(unittest.TestCase):
+    def test_repository_readme_documents_the_current_version(self):
+        source = SCRIPT.parent.parent
+        manifest = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
+        package_release.validate_release_readme(source, manifest)
+
+    def test_incomplete_readme_stops_packaging_before_signing(self):
+        heading = "## 本次更新（beta 0.5.10）"
+        notes = "\n\n- 滚动表格时保留舰桥背景。\n"
+        cases = {
+            "missing": None,
+            "old release": "## 本次更新（beta 0.5.1）" + notes,
+            "unrelated version mention": "使用 beta 0.5.10 或更新版本。" + notes,
+            "empty section": heading + "\n\n## 安装与连接" + notes,
+            "unrelated subsection": heading + "\n\n### 其他说明" + notes,
+            "comment only": heading + "\n\n- <!-- 待填写 -->\n",
+            "example only": "```markdown\n" + heading + notes + "```\n",
+            "duplicate section": heading + notes + "## 本次更新（beta 0.5.9）" + notes,
+        }
+        key_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(key_dir.cleanup)
+        signing_key = Path(key_dir.name) / "test-key.pem"
+        subprocess.run(["openssl", "genrsa", "-out", str(signing_key), "2048"], check=True, capture_output=True)
+        for label, text in cases.items():
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                source = root / "source"
+                source.mkdir()
+                manifest = {"version": "0.5.10", "version_name": "beta 0.5.10"}
+                (source / "manifest.json").write_text(json.dumps(manifest))
+                if text is not None:
+                    (source / "README.md").write_text(text, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, r"README\.md.*0\.5\.10"):
+                    package_release.package(source, signing_key, root / "dist", None)
+                self.assertFalse((root / "dist").exists())
+
+    def test_old_display_version_cannot_approve_an_old_readme(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory)
+            (source / "README.md").write_text("## 本次更新（beta 0.5.1）\n\n- 修复显示问题。\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "version_name"):
+                package_release.validate_release_readme(source, {"version": "0.5.10", "version_name": "beta 0.5.1"})
+
     def test_packages_unpacked_and_signed_extensions_with_matching_feeds(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -54,7 +98,7 @@ class PackageReleaseTest(unittest.TestCase):
                 "background": {"service_worker": "background.mjs", "type": "module"},
             }))
             (extension / "background.mjs").write_text("export {};\n")
-            (extension / "README.md").write_text("Not an extension file.\n")
+            (extension / "README.md").write_text("## 本次更新（beta 0.5.1）\n\n- 支持批量请假。\n", encoding="utf-8")
             (extension / "local-session.json").write_text("{}")
             signing_key = root / "test-key.pem"
             subprocess.run(
