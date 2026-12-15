@@ -6,10 +6,10 @@
 
 ## 本次更新（beta 0.5.12）
 
-**[下载 0.5.11 扩展 ZIP][extension-zip]** · **[下载更新助手 ZIP][updater-zip]** · [图文安装说明](#安装与连接) · [设置一键更新](#解压版一键更新)
+**[下载 0.5.12 扩展 ZIP][extension-zip]** · **[下载更新助手 ZIP][updater-zip]** · [图文安装说明](#安装与连接) · [设置一键更新](#解压版一键更新)
 
-[extension-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.11/LarkGaiaAttendnceException.zip
-[updater-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.11/AEOMS-local-updater.zip
+[extension-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.12/LarkGaiaAttendnceException.zip
+[updater-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.12/AEOMS-local-updater.zip
 
 - 「异常处理」新增「自动处理」。点一下就能查看本周期迟到 60 分钟以内的异常天数、拟申请的调休总时长和每笔时段。点「确认提交」后才会逐笔申请，点「取消」不会提交。
 
