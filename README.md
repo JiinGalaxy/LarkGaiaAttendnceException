@@ -12,7 +12,7 @@
 [updater-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.10/AEOMS-local-updater.zip
 
 - 「连接设置」的「打开工作台」改为左上角的「返回工作台」按钮。直接返回不会保存改动。
-- 文首可单独下载更新助手。[Windows 安装命令](#解压版一键更新)会自动解压助手，在任意 PowerShell 目录下都能运行。
+- [一键更新图文指南](#解压版一键更新)新增 Windows 和 macOS 示意图。两套安装命令都会提示你依次粘贴扩展目录和 ID。
 
 ## 安装与连接
 
@@ -129,24 +129,49 @@ AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub�
 
 **[下载更新助手 AEOMS-local-updater.zip][updater-zip]**
 
-扩展 ZIP 不含更新助手的安装脚本。请把助手 ZIP 保存到「下载」文件夹，保留原文件名。两个压缩包要分开解压。
+如果已能点击版本号自动更新，**无需重复安装**。首次设置时，先按[安装与连接](#安装与连接)加载 AEOMS，再单独下载上面的更新助手。把 `AEOMS-local-updater.zip` 原样保存在「下载」文件夹，下面的命令会自动解压。
 
 每台电脑用当前系统账户安装一次，需要 Python 3.9 或更新版本。如果还在使用 beta 0.5.6 或更早版本，请先[下载新版扩展][extension-zip]，解压覆盖原目录，再到 `edge://extensions` 重新加载扩展。
 
-#### 1. 找到扩展目录和 ID
+#### 1. 在 Edge 找到「详细信息」
 
-在 Edge 打开 `edge://extensions`，点击 AEOMS 卡片的「详细信息」。记下「加载位置」中的完整路径，这个文件夹里应有 `manifest.json`。再用以下任一方法复制当前扩展 ID。
+1. 打开平时使用 AEOMS 的 Microsoft Edge。新建标签页，点击顶部地址栏，输入 `edge://extensions`，按回车。也可以点右上角的拼图图标「扩展」，再点「管理扩展」。
+2. 在「我的扩展」页面打开左侧的「开发人员模式」。如果已开启，保持原样。
+3. 在「搜索已安装的扩展」里输入 `AEOMS`。找到「AEOMS 飞书盖亚考勤异常处理工具」，点这张卡片下方的 **「详细信息」**。
 
-- **在扩展管理页查看**。开启「开发人员模式」，找到 AEOMS 卡片，复制「ID」栏的 32 个小写字母。[微软官方说明](https://learn.microsoft.com/zh-cn/microsoft-edge/extensions/developer-guide/native-messaging)
-- **在工作台地址栏查看**。如果地址是 `extension://abcdefghijklmnopabcdefghijklmnop/dashboard.html`，扩展 ID 就是 `abcdefghijklmnopabcdefghijklmnop`。地址也可能以 `chrome-extension://` 开头，取法相同。
+![Edge 操作示意图。左图标出 AEOMS 卡片下方的「详细信息」，右图标出详情页里的「加载位置」和「ID」](docs/images/update-edge-details.png)
 
-扩展目录变动后，ID 可能会变。请使用这台电脑上 Edge 当前显示的目录和 ID。
+#### 2. 复制扩展目录和 ID
 
-#### 2. 按操作系统安装更新助手
+在「详细信息」页向下滚动到「来源」，找到「加载位置」和「ID」。把这两项分两行粘贴到 Windows「记事本」或 Mac「备忘录」里，安装时会依次用到。**请复制自己电脑上的值，图中仅为示例。**
 
-**Windows PowerShell**
+| 要记下的内容 | 在哪里复制 | 怎么确认 |
+| --- | --- | --- |
+| 第一行，扩展目录 | 复制「加载位置」后面的完整文件夹路径。Windows 上常以 `C:\` 或 `D:\` 开头，Mac 上常以 `/Users/` 开头。 | 打开这个文件夹就能看到 `manifest.json`。路径到文件夹名为止，请勿附上文件名，也不要选 ZIP 或更新助手目录。 |
+| 第二行，扩展 ID | 只复制「ID」后面的 32 个小写字母，不要带上 `ID` 标签或空格。 | 字母范围是 `a` 到 `p`。如果复制的内容以 `cli_` 开头，那是飞书应用 ID，请回到 Edge 扩展详情页重找。 |
 
-无需手动解压助手，也不用切换目录。把下面的命令整段复制到 PowerShell，按回车。按提示先粘贴 **Edge 加载的扩展目录**，再粘贴 **扩展 ID**，每次粘贴后按回车。
+**Windows 路径显示不全时**，按 `Win + E` 打开文件资源管理器，找到当初加载的扩展文件夹。打开后确认能看到 `manifest.json`，按 `Alt + D` 选中地址栏，再按 `Ctrl + C` 复制完整路径。
+
+**Mac 路径显示不全时**，点程序坞里的「访达」，找到当初加载的扩展文件夹。单击选中这个文件夹，按 `⌥ Option + ⌘ Command + C` 复制完整路径，再按 `⌘ Command + V` 粘贴到备忘录。如果已经打开了这个文件夹，先按 `⌘ Command + ↑` 回到上一级。
+
+![Mac 操作示意图。左图是 Edge 中的「加载位置」和「ID」，右图是在访达中选中扩展文件夹并复制路径](docs/images/update-mac-folder.png)
+
+**找不到 ID 时**，返回「我的扩展」，确认「开发人员模式」已开启，再看 AEOMS 卡片上的「ID」。也可以从详情页地址 `edge://extensions/?id=…` 中复制 `?id=` 后的 32 个字母。[微软关于扩展 ID 的说明](https://learn.microsoft.com/zh-cn/microsoft-edge/extensions/developer-guide/native-messaging)
+
+#### 3. 安装更新助手
+
+只需执行自己电脑对应的步骤。 [Windows PowerShell](#windows-powershell) · [macOS 终端](#macos-终端)
+
+##### Windows PowerShell
+
+1. 按住键盘上带 Windows 徽标的键，再按 `R`。在弹出的「运行」窗口输入 `powershell`，按回车。也可以点「开始」，搜索并打开「Windows PowerShell」。用当前账户打开即可，无需管理员权限。[微软启动说明](https://learn.microsoft.com/zh-cn/powershell/scripting/windows-powershell/starting-windows-powershell?view=powershell-7.6)
+2. 看到类似 `PS C:\Users\你的用户名>` 的提示后，输入 `py -3 --version`，按回车。显示 Python 3.9 或更高版本就可以继续。若提示找不到 `py`，请看命令下方的排查说明。
+
+![Windows 操作示意图。按 Win 和 R 打开「运行」，输入 powershell，看到 PS 提示符后再运行安装命令](docs/images/update-powershell.png)
+
+3. 点击下方代码框右上角的复制按钮，或从 `& {` 一直选到最后一行的 `}` 并复制。在 PowerShell 窗口按 `Ctrl + V` 粘贴，按回车。**不用切换目录，命令默认从当前用户的 `Downloads` 文件夹读取助手 ZIP。**
+4. 看到「粘贴 Edge 显示的 AEOMS 扩展目录」时，粘贴记事本第一行的路径，按回车。
+5. 看到「粘贴 32 位扩展 ID」时，粘贴记事本第二行的 ID，按回车。看到「AEOMS 本机更新助手已安装」后，回到工作台，按下文的「在工作台启用一键更新」操作。
 
 ```powershell
 & {
@@ -166,21 +191,49 @@ AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub�
 
 - **找不到 ZIP**。检查文件名和保存位置，把 `$zip` 改成助手 ZIP 的完整路径。
 - **`can't open file ...\tools\aeoms_local_update.py`**。Python 没找到安装脚本。确认已下载更新助手，再运行上面的整段命令。
-- **找不到 `py` 命令**。如果已安装 Python 3.9 或更新版本，且能运行 `python`，把最后一条命令中的 `py -3` 换成 `python`。
+- **找不到 `py` 命令**。运行 `python --version`。如果显示 Python 3.9 或更高版本，把安装命令最后的 `py -3` 换成 `python`。两个命令都不可用时，请先[安装 Python](https://www.python.org/downloads/windows/)，再重新打开 PowerShell。
+- **目录与 Edge 显示的扩展 ID 不一致**。回到同一张 AEOMS 卡片的「详细信息」，重新复制路径和 ID。移动扩展文件夹后 ID 可能会变。
 
-**macOS 终端**
+##### macOS 终端
 
-解压更新助手，在能看到 `tools` 文件夹的目录中打开终端。将下面的路径和 ID 换成这台电脑上 Edge 显示的值。
+1. 同时按 `⌘ Command + 空格` 打开「聚焦」，输入「终端」或 `Terminal`，按回车。也可以打开「访达」，从菜单栏选「前往」→「实用工具」，双击「终端」。[苹果官方操作说明](https://support.apple.com/zh-cn/guide/terminal/apd5265185d-f365-44cb-8b09-71a064a42125/mac)
+2. 看到末尾带 `%` 或 `$` 的提示符后，输入 `python3 --version`，按回车。显示 Python 3.9 或更高版本即可继续。
+
+![Mac 操作示意图。按 Command 和空格键搜索「终端」，粘贴命令后依次输入扩展目录和 ID](docs/images/update-mac-terminal.png)
+
+3. 点击下方代码框右上角的复制按钮，或从第一行的 `(` 复制到最后一行的 `)`。回到「终端」，按 `⌘ Command + V` 粘贴，按回车。**不用切换目录，也不用输入管理员密码。**
+4. 看到「粘贴 Edge 显示的 AEOMS 扩展目录」时，粘贴备忘录第一行的完整路径，按回车。路径里有空格也可以直接粘贴，无需加引号。
+5. 看到「粘贴 32 位扩展 ID」时，粘贴备忘录第二行的 ID，按回车。看到「AEOMS 本机更新助手已安装」后，回到工作台，按下文的「在工作台启用一键更新」操作。
 
 ```sh
-python3 tools/aeoms_local_update.py install --extension-directory "/绝对路径/当前加载的 AEOMS" --extension-id "当前扩展 ID"
+(
+    zip="$HOME/Downloads/AEOMS-local-updater.zip"
+    helper="$HOME/Downloads/AEOMS-local-updater"
+    if [ -f "$zip" ]; then
+        /usr/bin/unzip -qo "$zip" -d "$helper" || exit 1
+    elif [ ! -f "$helper/tools/aeoms_local_update.py" ]; then
+        echo "请先把 AEOMS-local-updater.zip 下载到「下载」文件夹。"
+        exit 1
+    fi
+    printf '粘贴 Edge 显示的 AEOMS 扩展目录，然后按回车：'
+    IFS= read -r extension || exit 1
+    printf '粘贴 32 位扩展 ID，然后按回车：'
+    IFS= read -r extension_id || exit 1
+    python3 "$helper/tools/aeoms_local_update.py" install --extension-directory "$extension" --extension-id "$extension_id"
+)
 ```
 
-macOS 默认注册到 Edge 稳定版。使用 Edge Beta、Dev 或 Canary 时，分别在命令末尾加上 `--channel beta`、`--channel dev` 或 `--channel canary`。
+- **找不到更新助手**。在「访达」按 `⌥ Option + ⌘ Command + L` 打开「下载」，检查文件名。若浏览器已自动解压，保留其中含有 `tools` 的 `AEOMS-local-updater` 文件夹即可。
+- **找不到 `python3` 或版本过低**。请先[安装 macOS 版 Python](https://www.python.org/downloads/macos/)，重新打开「终端」后再检查版本。
+- **目录与 Edge 显示的扩展 ID 不一致**。按第 2 步用「访达」复制完整路径，再核对同一张卡片上的 ID。请勿直接拖入文件夹，终端可能给空格加上额外的反斜杠。
 
-#### 3. 在工作台启用一键更新
+上面的命令适用于 Edge 稳定版。使用 Edge Beta、Dev 或 Canary 时，在 `python3` 那一行的末尾分别加上 ` --channel beta`、` --channel dev` 或 ` --channel canary`，保留最后一行的右括号。
 
-终端提示「AEOMS 本机更新助手已安装」后，打开 AEOMS 的「连接设置」，点「启用一键更新」，在 Edge 中允许连接。看到「更新助手已连接」后，以后有新版就点工作台左上角的版本号。更新助手只会替换已绑定目录中的扩展文件。
+#### 4. 在工作台启用一键更新
+
+1. 终端提示「AEOMS 本机更新助手已安装」后，回到 AEOMS 工作台，点击右上角的「连接设置」。
+2. 在页面下方点「启用一键更新」，按 Edge 提示允许连接。看到「更新助手已连接」就设置好了。
+3. 点击左上角的「返回工作台」。以后有新版时，点击 AEOMS 旁的版本号即可更新。助手只会替换已绑定目录中的扩展文件。
 
 ### 维护者发布
 
