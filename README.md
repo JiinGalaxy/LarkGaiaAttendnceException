@@ -6,10 +6,10 @@
 
 ## 本次更新（beta 0.5.13）
 
-**[下载已发布的 0.5.12 扩展 ZIP][extension-zip]** · **[下载更新助手 ZIP][updater-zip]** · [图文安装说明](#安装与连接) · [设置一键更新](#解压版一键更新)
+**[下载 0.5.13 扩展 ZIP][extension-zip]** · **[下载更新助手 ZIP][updater-zip]** · [图文安装说明](#安装与连接) · [设置一键更新](#解压版一键更新)
 
-[extension-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.12/LarkGaiaAttendnceException.zip
-[updater-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.12/AEOMS-local-updater.zip
+[extension-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.13/LarkGaiaAttendnceException.zip
+[updater-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.13/AEOMS-local-updater.zip
 
 - 「极简」的日历、审核表格和弹窗统一使用石墨灰底色和雾白按钮。上班格稍亮，下班格稍暗。勾选节假日相邻的调休单后，整行仍会标红。
 - 「自动处理」更名为「一键调休」，移到「批量提交请假」后面。迟到时长上限默认 1 小时，可选 0.5～8 小时，每档相差 0.5 小时。只处理迟到，确认后才提交。
@@ -259,5 +259,5 @@ AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub�
 1. 修改 `manifest.json` 的 `version` 和 `version_name`，再更新文首的 `## 本次更新（版本显示名）`。括号中填入完整的 `version_name`，下方用短横线列出本版改动。运行测试后提交。版本不符或缺少更新条目时，打包脚本会在签名前停止。
 2. 使用保存在仓库之外的同一把发行签名私钥运行 `python3 tools/package_release.py --signing-key /安全目录/发行签名.pem --output-dir dist --tag v版本号`。
 3. 在 GitHub 创建对应版本的 Release，上传扩展 ZIP、CRX 和 `AEOMS-local-updater.zip`。更新助手 ZIP 应保留 `tools/` 目录及安装脚本、校验模块和打包模块。
-4. 每次发布新版，**Release label 选 None，保持 Pre-release 未选中**。如果页面提供「Set as the latest release」，请勾选。即使插件的显示版本带有 beta，也按此规则发布。
+4. 每次发布新版，**Release label 选 Latest，保持 Pre-release 未选中**。如果页面只提供 None 和 Pre-release，选 None 并勾选「Set as the latest release」。即使插件的显示版本带有 beta，也按此规则发布。
 5. 发布后打开 [Latest](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/latest)，确认跳转到本次标签，并在[最新发行信息](https://api.github.com/repos/JiinGalaxy/LarkGaiaAttendnceException/releases/latest)中核对 `prerelease` 为 `false`。下载附件并核对校验值后，同步更新 README 文首的版本号和 `[extension-zip]`、`[updater-zip]` 两个下载地址，再将 `version.json` 和 `update.xml` 更新到主分支的 `releases/` 目录。请勿把签名私钥、个人登录信息或真实考勤数据提交到 GitHub。
