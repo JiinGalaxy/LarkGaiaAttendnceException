@@ -11,7 +11,7 @@ form.addEventListener('submit', async event => {
   try {
     const saved = await saveTenantSettings({ companyCode: companyCode.value, appId: appId.value });
     message.textContent = saved
-      ? '设置已保存。请打开工作台连接 WE-Time。'
+      ? '设置已保存。点击左上角的「返回工作台」连接 WE-Time。'
       : '请输入有效的企业代码和以 cli_ 开头的飞书应用 ID。';
   } catch {
     message.textContent = '暂时无法保存设置，请重试。';

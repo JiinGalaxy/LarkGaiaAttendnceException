@@ -5,17 +5,29 @@
   font: 16px/1.5 system-ui, sans-serif;
 }
 
-body { margin: 32px 16px; }
+body { margin: 16px; }
 main { max-width: 480px; margin: auto; }
 h1 { font-size: 1.5rem; }
 form { display: grid; gap: 8px; }
-input, button { font: inherit; border: 1px solid #52688a; border-radius: 6px; padding: 8px 12px; }
+input, button, .back-button { font: inherit; border: 1px solid #52688a; border-radius: 6px; padding: 8px 12px; }
 input { background: #19273f; }
 label:not(:first-child), .actions { margin-top: 8px; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
 button { cursor: pointer; background: #294974; }
 button:disabled { cursor: wait; opacity: .65; }
 a { color: #a6caff; }
+.back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #19273f;
+  color: #dfedff;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+}
+.back-button:hover { background: #294974; border-color: #a6caff; }
+.back-button:focus-visible { outline: 2px solid #a6caff; outline-offset: 3px; }
 #local-update { margin-top: 24px; padding-top: 16px; border-top: 1px solid #52688a; }
 #local-update-heading { margin: 0; font-size: 1.125rem; }
 #local-update-status:empty { margin: 0; }

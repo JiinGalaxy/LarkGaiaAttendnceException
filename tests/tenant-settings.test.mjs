@@ -30,6 +30,7 @@ test('connection settings show the bundled identifiers before any save and allow
   await submit({ preventDefault() {} });
   assert.deepEqual(await getTenantSettings(), tenant);
   assert.deepEqual(entries, { weTimeTenant: tenant });
+  assert.match(elements.message.textContent, /返回工作台/);
 });
 
 test('upgrades keep the saved tenant and reject attempts to save incomplete settings', async t => {

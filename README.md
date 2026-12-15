@@ -4,16 +4,15 @@
 
 这是一个 Microsoft Edge 扩展，用于处理 WE-Time 考勤异常、请假、补卡和审批。扩展复用飞书官方登录，不索取密码。接口不可用时，会通过已登录的 WE-Time 标签页核对或补齐。请先确认你的组织允许安装第三方扩展。
 
-## 本次更新（beta 0.5.10）
+## 本次更新（beta 0.5.11）
 
 **[下载 0.5.10 扩展 ZIP][extension-zip]** · **[下载更新助手 ZIP][updater-zip]** · [图文安装说明](#安装与连接) · [设置一键更新](#解压版一键更新)
 
 [extension-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.10/LarkGaiaAttendnceException.zip
 [updater-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.10/AEOMS-local-updater.zip
 
-- 「蓝光舰桥」改为固定背景。滚动表格时，星球和舰船留在原位，原来的「查看舷窗」和「返回工作台」按钮已移除。背景动效仍由右上角的同一个按钮控制。
-- [安装与连接](#安装与连接)新增三张图，标明要下载的 ZIP、Edge 加载扩展的位置和首次连接 WE-Time 的入口。
-- 发布前会自动检查 README 的版本和更新条目。漏写更新说明时，打包会停止。
+- 「连接设置」的「打开工作台」改为左上角的「返回工作台」按钮。直接返回不会保存改动。
+- 文首可单独下载更新助手。[Windows 安装命令](#解压版一键更新)会自动解压助手，在任意 PowerShell 目录下都能运行。
 
 ## 安装与连接
 
@@ -63,7 +62,9 @@ Edge 会从这个文件夹运行扩展。安装后可以删除 ZIP，**请勿移
 
 只复制参数值。完整链接可能包含临时登录凭证，请勿转发，也不要填写应用密钥。如果找不到这两项，请向组织的飞书或考勤管理员确认。
 
-点「保存设置」，看到「设置已保存」后点「打开工作台」，按提示连接 WE-Time。
+如果要保留改动，先点「保存设置」。看到「设置已保存」后，点左上角的「返回工作台」，按提示连接 WE-Time。
+
+![连接设置示例，左上角是「返回工作台」按钮，输入框内为示例值](docs/images/install-settings.png)
 
 ### 外观与背景动效
 
