@@ -14,7 +14,7 @@ const task = () => ({ ok: true });
 function installChrome(t, tabValues, {
   focused = 1,
   hostGranted = true,
-  configured = true,
+  storage = tenantStorage,
   execute = async () => [{ result: task() }],
 } = {}) {
   const values = new Map([[1, { ...dashboard }], ...tabValues.map(tab => [tab.id, { ...tab }])]);
@@ -31,7 +31,7 @@ function installChrome(t, tabValues, {
     }
   }
   globalThis.chrome = {
-    storage: configured ? tenantStorage : { local: { get: async () => ({}) } },
+    storage,
     tabs: {
       get: async id => get(id),
       getCurrent: async () => get(1),
@@ -387,8 +387,26 @@ test('leaves the first collection foreground while a second read reports busy', 
   assert.deepEqual(calls.filter(call => call[0] === 'update'), [['update', 2, { active: true }]]);
 });
 
-test('asks for local settings before opening any official tab or injecting a request', async t => {
-  const calls = installChrome(t, [{ id: 2, windowId: 1, url: route }], { configured: false });
+test('a fresh install opens GoodWe sign-in and accepts only a matching WE-Time session', async t => {
+  const destination = host + '/?companyCode=goodwe&appid=cli_a6c86b7482e1900c';
+  const calls = installChrome(t, [
+    { id: 2, windowId: 1, url: route },
+    { id: 3, windowId: 1, url: destination + '#/work' },
+  ], { storage: { local: { get: async () => ({}) } } });
+  await openLogin();
+  const login = new URL(calls[0][1].url);
+  assert.equal(login.origin, 'https://open.feishu.cn');
+  assert.equal(login.searchParams.get('app_id'), 'cli_a6c86b7482e1900c');
+  assert.equal(login.searchParams.get('redirect_uri'), destination);
+  assert.equal(login.searchParams.has('code'), false);
+  assert.deepEqual(await findSource(2), { id: 3, windowId: 1 });
+  await assert.rejects(runInSource({ id: 2, windowId: 1 }, task), { code: 'SOURCE_UNAVAILABLE' });
+  assert.equal(calls.some(([op]) => op === 'execute'), false);
+});
+
+test('invalid saved settings block sign-in and injection instead of switching tenants', async t => {
+  const storage = { local: { get: async key => ({ [key]: { companyCode: 'other', appId: '' } }) } };
+  const calls = installChrome(t, [{ id: 2, windowId: 1, url: route }], { storage });
   assert.equal(await findSource(2), null);
   await assert.rejects(openLogin(), { code: 'CONFIGURATION_REQUIRED' });
   await assert.rejects(runInSource({ id: 2, windowId: 1 }, task), { code: 'CONFIGURATION_REQUIRED' });

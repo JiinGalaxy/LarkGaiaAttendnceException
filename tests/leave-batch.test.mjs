@@ -131,6 +131,7 @@ async function waitUntil(condition, message) {
 }
 
 async function workbench(t, {
+  storage = tenantStorage,
   conflict = false, holdFirstSubmission = false, unverified = false, lockAvailable = true,
   existingSource = true, hostGranted = true, sourceError, startupAuthError, startupSourceStatus, toolbarSource = true, sourceWindowId = 1,
   sessionExpiresAfterSubmit = false, initialForms = [], delayAfterSubmit = 0, postWriteFullReadFails = false,
@@ -288,7 +289,7 @@ async function workbench(t, {
     }
   };
   install('chrome', {
-    storage: tenantStorage,
+    storage,
     ...((holdAttendanceRead || holdFirstSubmission) ? { runtime: {
       id: extensionId,
       onMessage: {
@@ -825,6 +826,32 @@ test('manual refresh shows matched forms from loaded pages while the incomplete 
   entry.setFormsPageLimit(Infinity);
   await entry.byId('refresh').click();
   assert.equal(rows.querySelectorAll('.leave-select-row').filter(box => !box.disabled).length, 1);
+});
+
+test('expanding the bridge and switching themes leaves the current attendance work untouched', async t => {
+  const entry = await workbench(t, { reducedMotion: true });
+  await entry.whenIdle();
+  const row = entry.byId('rows').querySelectorAll('.leave-select-row')[0];
+  await row.click();
+  const viewport = entry.byId('bridge-toggle');
+  assert.ok(viewport, 'the bridge needs a viewport control');
+  assert.equal(viewport.getAttribute('aria-expanded'), 'false');
+  await viewport.click();
+  assert.equal(viewport.getAttribute('aria-expanded'), 'true');
+  assert.match(viewport.textContent, /返回工作台/);
+  await viewport.click();
+  assert.equal(viewport.getAttribute('aria-expanded'), 'false');
+  await viewport.click();
+  const selector = entry.byId('workbench-theme');
+  for (const theme of ['lunar', 'minimal', 'bridge']) {
+    selector.value = theme;
+    await selector.dispatch('change');
+    assert.equal(viewport.getAttribute('aria-expanded'), 'false');
+    assert.equal(entry.body.dataset.backgroundMotion, 'paused');
+  }
+  assert.equal(row.checked, true);
+  assert.equal(entry.read.length, 1);
+  assert.deepEqual(entry.requests, []);
 });
 
 test('background motion starts paused with reduced motion and can be enabled explicitly', async t => {
@@ -1916,6 +1943,27 @@ for (const sourceError of ['DRAFT_OPEN', 'INCOMPLETE']) {
     assert.equal(entry.byId('notice').textContent, '模拟读取提示');
   });
 }
+
+test('first install connects without manual setup and saving the same tenant leaves work intact', async t => {
+  let onChange;
+  const storage = {
+    local: { get: async () => ({}) },
+    onChanged: { addListener(callback) { onChange = callback; } },
+  };
+  const entry = await workbench(t, { existingSource: false, hostGranted: false, toolbarSource: false, storage });
+  await entry.whenIdle();
+  assert.equal(entry.byId('connect').textContent, '连接 WE-Time');
+  assert.deepEqual(entry.permissionRequests, []);
+  assert.deepEqual(entry.logins, []);
+  assert.deepEqual(entry.read, []);
+  let reloads = 0;
+  window.location = { reload() { reloads++; } };
+  const goodwe = { companyCode: 'goodwe', appId: 'cli_a6c86b7482e1900c' };
+  onChange({ weTimeTenant: { newValue: goodwe } }, 'local');
+  assert.equal(reloads, 0);
+  onChange({ weTimeTenant: { oldValue: goodwe, newValue: tenant } }, 'local');
+  assert.equal(reloads, 1);
+});
 
 test('startup leaves host permission and login to an explicit click when access has not been granted', async t => {
   const entry = await workbench(t, { existingSource: false, hostGranted: false, toolbarSource: false });

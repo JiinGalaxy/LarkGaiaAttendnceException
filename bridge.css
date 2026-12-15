@@ -1,0 +1,213 @@
+/* The viewport and all of its weather share the artwork's 1672 × 941 coordinates. */
+#bridge-viewport, #bridge-toggle, .bridge-kicker { display: none; }
+[data-workbench-theme="bridge"] {
+  --space: #060b14;
+  --border: #2a435a;
+  --divider: #243649;
+  --accent: #8edbff;
+  --panel: #0c1725;
+  --solid-panel: #0c1725;
+  --raised: #122338;
+  --input: #101e2e;
+  --selection: #152e45;
+  --bridge-height: clamp(295px, 38vw, 460px);
+  --bridge-heading: clamp(124px, 15vw, 185px);
+  background: var(--space);
+}
+[data-workbench-theme="bridge"] :is(.standard-kicker, .workbench-background, .brand-icon),
+[data-workbench-theme="bridge"] :is(.topbar, .page-heading)::after,
+[data-workbench-theme="bridge"] :is(#workbench, #approval-records)::before,
+[data-workbench-theme="bridge"] :is(#workbench, #approval-records)::after { display: none; }
+[data-workbench-theme="bridge"] .topbar { background: #08121f; box-shadow: none; }
+[data-workbench-theme="bridge"] .brand-wordmark { font: 760 17px/1 system-ui, sans-serif; letter-spacing: .095em; }
+[data-workbench-theme="bridge"] .brand-mark { inline-size: 28px; block-size: 28px; background: #4988a8; }
+[data-workbench-theme="bridge"] .brand-mark::before { background: #132f44; }
+[data-workbench-theme="bridge"] .brand-mark::after {
+  content: "";
+  width: 3px;
+  height: 14px;
+  background: #a4e4ff;
+  box-shadow: -5px 1px 0 -.25px #a4e4ff, 5px -1px 0 -.25px #a4e4ff;
+  transform: skew(-23deg);
+}
+[data-workbench-theme="bridge"] .workbench-navigation {
+  background: #08121f;
+  padding-block: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+[data-workbench-theme="bridge"] .workbench-tabs button {
+  border-radius: 0;
+  min-block-size: 48px;
+  border: none;
+}
+[data-workbench-theme="bridge"] .workbench-tabs button[aria-selected="true"] {
+  color: #d6f3ff;
+  background: linear-gradient(0deg,#173b56,#0a1828 90%);
+  box-shadow: inset 0 -2px #82dcff;
+}
+@media (min-width: 900px) {
+  [data-workbench-theme="bridge"] .workbench-navigation {
+    justify-self: start;
+    margin-left: calc(max(0px, (100% - 1320px) / 2) + var(--shell-gutter) + 224px);
+    align-self: stretch;
+  }
+  [data-workbench-theme="bridge"] .workbench-tabs button { min-block-size: 100%; }
+}
+[data-workbench-theme="bridge"] main {
+  padding-block-start: 0;
+  position: relative;
+  isolation: isolate;
+}
+[data-workbench-theme="bridge"] #bridge-viewport {
+  display: block;
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: var(--bridge-height);
+  overflow: clip;
+  pointer-events: none;
+  background: #07101d;
+}
+.bridge-art {
+  position: absolute;
+  container-type: size;
+  inset: 0;
+  transform-origin: 72% 56%;
+  animation: bridge-drift 12s ease-in-out infinite alternate paused;
+}
+.bridge-scene {
+  --scene-width: max(100cqw, 177.68cqh);
+  --scene-height: max(100cqh, 56.28cqw);
+  position: absolute;
+  width: var(--scene-width);
+  height: var(--scene-height);
+  left: calc((100% - var(--scene-width)) * var(--scene-x, .65));
+  top: calc((100% - var(--scene-height)) * .46);
+  background: url("assets/bridge-viewport.webp") center / 100% 100% no-repeat;
+}
+.bridge-atmosphere { position: absolute; inset: 0; }
+.bridge-atmosphere canvas { position: absolute; display: block; max-width: none; }
+.bridge-ship-light {
+  position: absolute;
+  width: 8%;
+  height: 5%;
+  left: 52%;
+  top: 71%;
+  transform: rotate(12deg);
+  background: radial-gradient(ellipse, #8eefff91, #5ae7ff58 22%, #258fd438 48%, transparent 72%);
+  mix-blend-mode: screen;
+  animation: bridge-ship-glow 4.7s ease-in-out infinite paused;
+}
+[data-background-motion="playing"] :is(.bridge-art, .bridge-ship-light) { animation-play-state: running; }
+@keyframes bridge-drift {
+  from { transform: scale(1.015) translate(0, .15%); }
+  to { transform: scale(1.075) translate(-1.15%, .8%); }
+}
+@keyframes bridge-ship-glow {
+  0%, 100% { opacity: .26; }
+  48% { opacity: .94; }
+  64% { opacity: .63; }
+  76% { opacity: .81; }
+}
+#bridge-viewport .workbench-stars {
+  position: absolute;
+  mask-image: linear-gradient(90deg, transparent, black 21%, black 43%, transparent 53%);
+}
+#bridge-viewport::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg,#060d18d9 2%,#060d18c9 15%,#060d186a 38%,transparent 60%),
+    linear-gradient(0deg,var(--space) 1%,#060b1464 14%,transparent 38%);
+}
+.bridge-window {
+  position: absolute;
+  inset: 14px 14px auto;
+  z-index: 1;
+  border-top: 1px solid #80cbfa32;
+}
+.bridge-window::before, .bridge-window::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  width: 26px;
+  height: 19px;
+  border-top: 2px solid #7bcaffaa;
+}
+.bridge-window::before { left: 0; border-left: 1px solid #7bcaff99; }
+.bridge-window::after { right: 0; border-right: 1px solid #7bcaff99; }
+[data-workbench-theme="bridge"] #bridge-toggle {
+  display: block;
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--bridge-height) - 88px);
+  right: var(--shell-gutter);
+  background: #081423e8;
+  border-color: #3e5d79;
+  font-size: 12px;
+}
+#bridge-toggle::after { content: " ↗"; color: var(--accent); }
+#bridge-toggle[aria-expanded="true"]::after { content: " ↙"; }
+[data-workbench-theme="bridge"] .page-heading {
+  min-height: var(--bridge-heading);
+  align-items: start;
+  padding-top: clamp(42px, 6vw, 78px);
+  margin-bottom: 0;
+}
+[data-workbench-theme="bridge"] .page-heading:has(#connect:not([hidden])) {
+  flex-direction: column;
+  justify-content: start;
+  gap: 14px;
+}
+[data-workbench-theme="bridge"] .page-kicker { font: 650 13px/1.5 system-ui, sans-serif; letter-spacing: .18em; }
+[data-workbench-theme="bridge"] .bridge-kicker { display: inline; }
+[data-workbench-theme="bridge"] h1 { font-size: clamp(29px, 4.4vw, 54px); font-weight: 780; letter-spacing: .018em; }
+[data-workbench-theme="bridge"] :is(#attendance-panel, #approval-panel) .pane-heading {
+  flex-flow: column nowrap;
+  align-items: start;
+  justify-content: start;
+  gap: 18px;
+  min-height: calc(var(--bridge-height) - var(--bridge-heading) - 28px);
+  margin-bottom: 0;
+}
+[data-workbench-theme="bridge"] #period { color: #d8e9f8; text-shadow: 0 1px 4px #030812; }
+[data-workbench-theme="bridge"] main:has(#bridge-toggle[aria-expanded="true"]) {
+  --bridge-height: clamp(310px, 55vw, 726px);
+  padding-block-start: calc(var(--bridge-height) - 28px);
+}
+main:has(#bridge-toggle[aria-expanded="true"]) #bridge-viewport::after { background: linear-gradient(0deg,var(--space),transparent 26%); }
+main:has(#bridge-toggle[aria-expanded="true"]) :is(.page-heading, .pane-heading) { display: none; }
+[data-workbench-theme="bridge"] .panel {
+  background: var(--solid-panel);
+  box-shadow: 0 18px 38px #0006;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+}
+[data-workbench-theme="bridge"] .table-heading { background: linear-gradient(105deg,#12243a,#0e1a2a 60%); }
+[data-workbench-theme="bridge"] .secondary { border-color: #3e5d79; background: #112338; box-shadow: none; }
+[data-workbench-theme="bridge"] .primary { background: #8bd9ff; border-color: #9ae6ff; box-shadow: none; }
+[data-workbench-theme="bridge"] .primary:not(:disabled):hover { background: #b4e8ff; }
+[data-workbench-theme="bridge"] .secondary:not(:disabled):hover,
+[data-workbench-theme="bridge"] #bridge-toggle:hover { background: #1b3d57; border-color: #82d7ff; }
+@media (max-width: 700px) {
+  .bridge-art { --scene-x: .76; }
+  [data-workbench-theme="bridge"] .page-heading { flex-direction: column; justify-content: start; gap: 8px; }
+  [data-workbench-theme="bridge"] .page-heading .actions:has(#connect[hidden]) { display: none; }
+  [data-workbench-theme="bridge"] .workbench-tabs { flex: 1; }
+  [data-workbench-theme="bridge"] .workbench-tabs button { flex: 1; }
+}
+@media (max-width: 550px) {
+  [data-workbench-theme="bridge"] { --bridge-height: 382px; --bridge-heading: 111px; }
+  .bridge-art { inset-block-start: 75px; --scene-x: .86; }
+  main:has(#bridge-toggle[aria-expanded="true"]) .bridge-art { inset-block-start: 0; --scene-x: .88; }
+  #bridge-viewport::after {
+    background: linear-gradient(180deg,#060d18 20%,#060d1870 41%,transparent 59%,#060b1480 89%,var(--space));
+  }
+  [data-workbench-theme="bridge"] .page-heading { padding-top: 32px; }
+  [data-workbench-theme="bridge"] :is(#attendance-panel, #approval-panel) .pane-heading { gap: 10px; }
+  [data-workbench-theme="bridge"] .topbar-tools { justify-content: start; gap: 6px; }
+  [data-workbench-theme="bridge"] .topbar-tools :is(.button,.theme-control) { font-size: 12px; }
+  [data-workbench-theme="bridge"] .topbar-tools .button { padding-inline: 8px; }
+}

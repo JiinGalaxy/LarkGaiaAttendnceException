@@ -2,29 +2,34 @@
 
 开发者 **yinjinalu** · 非飞书或盖雅官方扩展
 
-这是一个 Microsoft Edge 扩展，用于处理 WE-Time 考勤异常、请假、补卡和审批。扩展复用飞书官方登录，不索取密码；接口不可用时，会通过已登录的 WE-Time 标签页核对或补齐。请先确认你的组织允许安装第三方扩展。
+这是一个 Microsoft Edge 扩展，用于处理 WE-Time 考勤异常、请假、补卡和审批。扩展复用飞书官方登录，不索取密码。接口不可用时，会通过已登录的 WE-Time 标签页核对或补齐。请先确认你的组织允许安装第三方扩展。
 
-在右上角的「外观」中可切换「蓝光舰桥」「月面终端」和「极简」。切换时保留当前页面和勾选项，下次打开工作台沿用上次选择。点「暂停背景动效」可同时停住星空、光影和月面终端的小行星。
+右上角的「外观」可切换「蓝光舰桥」「月面终端」和「极简」，切换时会保留当前页面和勾选项。下次打开工作台时会沿用上次的外观。
+
+在「蓝光舰桥」中，点「查看舷窗」可以放大星球和舰船，点「返回工作台」恢复原来的视图。「暂停背景动效」会停住星球上的风暴、云带和舰船灯光，也适用于月面终端的星空和小行星。
 
 ## 安装与连接
 
-1. 下载 `LarkGaiaAttendnceException.zip` 并解压。[GitHub Releases](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases)
-2. 在 Edge 打开 `edge://extensions`，开启「开发人员模式」，点「加载解压缩的扩展」，选中含 `manifest.json` 的文件夹。安装后，点扩展图标打开工作台。
-3. 在同一个 Edge 浏览器配置文件中，通过飞书打开组织的 WE-Time 应用。页面标题可能显示为 GaiaWorks Mobile。当前版本支持 `feishu30.gaiaworkforce.com` 上的 WE-Time。查看该页面的地址栏，找到 `companyCode` 和 `appid`。如果地址里没有这两项，请向组织的飞书或考勤管理员确认。
-4. 在工作台右上角打开「连接设置」，按下表填写。示例值仅用于说明格式，请用自己组织的值。
+**固德威员工安装后可直接连接 WE-Time，无需手填企业代码和飞书应用 ID。** 安装包里的这两项公开标识用于打开固德威的飞书应用。每位员工仍需用自己的飞书账号登录。
 
-   | 设置项 | 从 WE-Time 地址中取值 | 填写示例 |
-   | --- | --- | --- |
-   | 企业代码 | `companyCode` 的值 | `your-company` |
-   | 飞书应用 ID | `appid` 的值，以 `cli_` 开头 | `cli_example123` |
+1. 从 [GitHub Releases](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases) 下载 `LarkGaiaAttendnceException.zip` 并解压。
+2. 在 Edge 打开 `edge://extensions`，开启「开发人员模式」，点「加载解压缩的扩展」，选中含 `manifest.json` 的文件夹。
+3. 点扩展图标打开工作台。首次使用时，点「连接 WE-Time」，按提示允许访问 WE-Time，并在需要时完成飞书登录。看到当前考勤周期和「我的异常」后即可使用。
 
-   例如，地址栏有 `?companyCode=your-company&appid=cli_example123` 时，只把等号后的对应值填入各自的输入框。
+工作台每次打开都会先核对飞书登录状态。升级时会保留你在当前浏览器配置文件中保存的连接设置。换电脑或浏览器配置文件后，如果没有保存过设置，插件会使用固德威的默认值。
 
-5. 点「保存设置」，看到「设置已保存」后点「打开工作台」，再点「连接 WE-Time」。按浏览器提示允许访问 WE-Time，并在需要时完成飞书登录。工作台显示当前考勤周期和「我的异常」列表后，即可开始使用。
+### 需要更换连接时
 
-打开工作台时，插件先核对飞书登录会话。会话有效时直接读取考勤，会话过期时重新进入飞书认证。
+在同一个 Edge 配置文件中，从飞书打开所在组织的 WE-Time。当前支持的站点是 `feishu30.gaiaworkforce.com`，页面标题可能显示为 GaiaWorks Mobile。在地址栏找到下表中的两项，打开工作台右上角的「连接设置」，分别填入对应的值。
 
-这两项设置保存在当前 Edge 配置文件中，下次连接会沿用。换电脑或换浏览器配置文件后，需要重新填写。
+| 设置项 | WE-Time 地址参数 | 格式示例 |
+| --- | --- | --- |
+| 企业代码 | `companyCode` | `your-company` |
+| 飞书应用 ID | `appid` | `cli_example123` |
+
+只复制参数值。完整链接可能包含临时登录凭证，请勿转发，也不要填写应用密钥。如果找不到这两项，请向组织的飞书或考勤管理员确认。
+
+点「保存设置」，看到「设置已保存」后点「打开工作台」，按提示连接 WE-Time。
 
 ## 异常处理
 
@@ -75,7 +80,7 @@ AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub�
 
 在 Windows 和 macOS 的 Edge 解压版中，配置好本机更新助手后，点版本号即可下载新版、验证签名、解包替换原目录并重载。未启用一键更新时，点版本号会打开 ZIP 下载。也可以从发行页下载 ZIP，解压覆盖原目录，再到 `edge://extensions` 点「重新加载」。沿用原目录和原浏览器配置文件，可以继续使用已保存的连接设置。[GitHub 发行页](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases)
 
-组织管理版可使用同一签名的 CRX 更新。若组织允许自托管，请将 CRX 和更新清单部署到企业 HTTPS 服务器，为 CRX 设置 `Content-Type: application/x-chrome-extension`，并将清单里的 `codebase` 指向该服务器。管理员可通过 Edge 组织策略指定更新清单地址。浏览器已准备好新版且工作台空闲时，点版本号可重新加载扩展。签名版和解压版的扩展 ID 可能不同，首次连接时可能需要重新填写设置。[Microsoft 自托管指南](https://learn.microsoft.com/en-us/microsoft-edge/extensions/update/auto-update)
+组织管理版可使用同一签名的 CRX 更新。若组织允许自托管，请将 CRX 和更新清单部署到企业 HTTPS 服务器，为 CRX 设置 `Content-Type: application/x-chrome-extension`，并将清单里的 `codebase` 指向该服务器。管理员可通过 Edge 组织策略指定更新清单地址。浏览器已准备好新版且工作台空闲时，点版本号可重新加载扩展。签名版和解压版的扩展 ID 可能不同。更换版本后，若原先用的是自定义连接，请先核对「连接设置」。[Microsoft 自托管指南](https://learn.microsoft.com/en-us/microsoft-edge/extensions/update/auto-update)
 
 版本检查只读取 GitHub 上的公开版本号，不上传飞书登录信息、租户配置或考勤数据。
 

@@ -1,4 +1,4 @@
-import { getTenantSettings, normalizeTenantSettings, tenantSettingsKey } from './tenant-settings.mjs';
+import { getTenantSettings, resolveTenantSettings, tenantSettingsKey } from './tenant-settings.mjs';
 import { readWeTimePage } from './h5-reader.mjs';
 import { attendanceReadRequest } from './attendance-read-transport.mjs';
 import { readExceptionsApi } from './exception-read-api.mjs';
@@ -22,6 +22,7 @@ import {
 } from './we-time-model.mjs';
 import { createApprovalPanel } from './approval-panel.mjs';
 import { createAttendanceCalendar } from './attendance-calendar.mjs';
+import { createBridgeWeather } from './bridge-weather.mjs';
 import { mountExtensionUpdate } from './extension-update.mjs';
 
 const byId = id => document.getElementById(id);
@@ -1965,7 +1966,28 @@ for (const [index, tab] of tabs.entries()) {
   });
 }
 
-function setupWorkbenchTheme() {
+function setupBridgeViewport() {
+  const toggle = byId('bridge-toggle');
+  let weather;
+  const expand = open => {
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.textContent = open ? '返回工作台' : '查看舷窗';
+  };
+  toggle.addEventListener('click', () => expand(toggle.getAttribute('aria-expanded') !== 'true'));
+  return () => {
+    const { workbenchTheme, backgroundMotion } = document.body.dataset;
+    if (workbenchTheme !== 'bridge') {
+      expand(false);
+      weather?.destroy();
+      weather = undefined;
+      return;
+    }
+    weather ??= createBridgeWeather(byId('bridge-atmosphere'));
+    weather.setPlaying(backgroundMotion === 'playing');
+  };
+}
+
+function setupWorkbenchTheme(syncBridge) {
   const key = 'we-time-workbench-theme';
   const wideLayout = window.matchMedia('(min-width: 900px)');
   const updateTabOrientation = () => {
@@ -1976,6 +1998,7 @@ function setupWorkbenchTheme() {
     const theme = value === 'lunar' || value === 'minimal' ? value : 'bridge';
     document.body.dataset.workbenchTheme = theme;
     ui.workbenchTheme.value = theme;
+    syncBridge();
     updateTabOrientation();
     syncAttendanceLayout();
     syncLeaveSelection();
@@ -1995,7 +2018,7 @@ function setupWorkbenchTheme() {
   });
 }
 
-function setupBackgroundMotion() {
+function setupBackgroundMotion(syncBridge) {
   const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
   const key = 'we-time-background-motion';
   let saved;
@@ -2006,6 +2029,7 @@ function setupBackgroundMotion() {
     const playing = saved === 'playing' || (saved !== 'paused' && !preference.matches);
     document.body.dataset.backgroundMotion = playing ? 'playing' : 'paused';
     ui.backgroundMotion.textContent = playing ? '暂停背景动效' : '播放背景动效';
+    syncBridge();
   };
   ui.backgroundMotion.addEventListener('click', () => {
     saved = document.body.dataset.backgroundMotion === 'playing' ? 'paused' : 'playing';
@@ -2041,8 +2065,9 @@ async function reloadExtensionWhenIdle(_version, prepare) {
   });
 }
 
-setupWorkbenchTheme();
-setupBackgroundMotion();
+const syncBridge = setupBridgeViewport();
+setupWorkbenchTheme(syncBridge);
+setupBackgroundMotion(syncBridge);
 if (typeof ResizeObserver === 'function') {
   const toolbarObserver = new ResizeObserver(([toolbar]) => {
     ui.table.style.setProperty('--leave-toolbar-height', `${toolbar.borderBoxSize[0].blockSize}px`);
@@ -2057,8 +2082,8 @@ mountExtensionUpdate({
 chrome.storage.onChanged?.addListener((changes, area) => {
   const change = changes[tenantSettingsKey];
   if (area !== 'local' || !change) return;
-  const previous = normalizeTenantSettings(change.oldValue);
-  const current = normalizeTenantSettings(change.newValue);
+  const previous = resolveTenantSettings(change.oldValue);
+  const current = resolveTenantSettings(change.newValue);
   if (previous?.companyCode !== current?.companyCode || previous?.appId !== current?.appId) {
     window.location.reload();
   }

@@ -126,17 +126,11 @@ button:disabled { cursor: default; opacity: .5; }
 
 .workbench-background { position: fixed; z-index: -1; inset: 0; overflow: hidden; pointer-events: none; }
 .workbench-background > * { position: absolute; }
-.workbench-background::before {
+[data-workbench-theme="lunar"] .workbench-background::before {
   content: "";
   position: absolute;
   inset: -12%;
-  background:
-    radial-gradient(ellipse 48% 34% at 80% 17%, #315cb875, #193c771f 61%, transparent),
-    radial-gradient(ellipse 49% 41% at 28% 29%, #184e7b4a, transparent);
   transform-origin: 77% 24%;
-  animation: bridge-ambient-light 7s ease-in-out -2.4s infinite alternate paused;
-}
-[data-workbench-theme="lunar"] .workbench-background::before {
   background:
     radial-gradient(ellipse 46% 36% at 80% 15%, #bd997050, #6b4d3820 59%, transparent),
     radial-gradient(ellipse 52% 42% at 36% 23%, #3d557651, transparent);
@@ -172,23 +166,16 @@ button:disabled { cursor: default; opacity: .5; }
   opacity: .49;
   animation: star-map-near-drift 18s ease-in-out -4s infinite alternate paused;
 }
-.workbench-world {
+[data-workbench-theme="lunar"] .workbench-world {
   --world-top: clamp(64px, 10svh, 96px);
-  --world-bottom: 20px;
-  --world-max-width: 700px;
+  --world-bottom: var(--lunar-horizon-height);
+  --world-max-width: 740px;
   --world-viewport-width: 72vw;
   inset-block-start: var(--world-top);
   inset-inline-end: max(16px, calc((100vw - 1320px) / 2 + 12px));
   inline-size: min(var(--world-viewport-width), var(--world-max-width), calc(100svh - var(--world-top) - var(--world-bottom)));
   aspect-ratio: 1;
-  background: url("assets/bridge-planet.webp") center / contain no-repeat;
   opacity: .94;
-  animation: bridge-limb-light 7.7s ease-in-out -2.5s infinite alternate paused;
-}
-[data-workbench-theme="lunar"] .workbench-world {
-  --world-bottom: var(--lunar-horizon-height);
-  --world-max-width: 740px;
-  background: none;
   animation: lunar-limb-light 8.7s ease-in-out -2.9s infinite alternate paused;
 }
 [data-workbench-theme="lunar"] .workbench-world::before {
@@ -222,14 +209,6 @@ body[data-background-motion="playing"] .workbench-stars::after,
 body[data-background-motion="playing"] .workbench-lunar-asteroids,
 body[data-background-motion="playing"] .workbench-world { animation-play-state: running; }
 
-@keyframes bridge-ambient-light {
-  from { opacity: .42; transform: translate3d(-30px, -9px, 0) scale(.96); }
-  to { opacity: .94; transform: translate3d(33px, 14px, 0) scale(1.06); }
-}
-@keyframes bridge-limb-light {
-  from { filter: brightness(.96) saturate(1.03); }
-  to { filter: brightness(1.16) saturate(1.13); }
-}
 @keyframes lunar-ambient-shadow {
   from { opacity: .82; transform: translate3d(-36px, 11px, 0) scale(1.04); }
   to { opacity: .33; transform: translate3d(29px, -13px, 0) scale(.96); }
@@ -1191,11 +1170,6 @@ table.approval-table tbody tr.approval-holiday-row > td:first-child { box-shadow
   .workspace-shell[data-workbench-theme="lunar"] {
     --lunar-terrain-height: clamp(148px, 34svh, 285px);
     --lunar-horizon-height: clamp(60px, 15svh, 114px);
-  }
-  .workbench-world {
-    --world-top: clamp(132px, 18svh, 156px);
-    --world-viewport-width: 88vw;
-    opacity: .84;
   }
   [data-workbench-theme="lunar"] .workbench-world {
     --world-top: clamp(190px, 37svh, 303px);
