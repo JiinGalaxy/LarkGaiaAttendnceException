@@ -2498,6 +2498,49 @@ for (const savedTheme of ['bridge', 'lunar', 'minimal']) {
   });
 }
 
+test('one-click transfer previews and submits only lateness within the selected limit', async t => {
+  const entry = await workbench(t, { leaveApi: 'accepted', exceptionRows: [
+    { ...exceptions[0], actual: '09:31' },
+    { ...exceptions[1], actual: '10:00' },
+    { ...exceptions[0], id: 'exact-limit', date: '2026-11-24', actual: '11:00' },
+    { ...exceptions[0], id: 'over-limit', date: '2026-11-23', actual: '11:01' },
+    { ...exceptions[0], id: 'early', date: '2026-11-22', type: '早退', expected: '18:00', actual: '17:00' },
+  ] });
+  await entry.whenIdle();
+  const { byId } = entry;
+  const limit = byId('leave-auto-limit');
+  const summary = byId('calendar-batch-summary');
+  const openPreview = () => byId('leave-auto-start').click();
+  const cancelPreview = () => byId('calendar-batch-cancel').click();
+  assert.equal(limit.value, '60');
+  assert.deepEqual(limit.querySelectorAll('option').map(option => Number(option.value)),
+    [30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330, 360, 390, 420, 450, 480]);
+
+  await openPreview();
+  assert.equal(byId('calendar-batch-title').textContent, '一键调休');
+  assert.match(summary.textContent, /2 天异常，共请调休假 2 小时/);
+  assert.match(summary.textContent, /迟到不超过 1 小时/);
+  await cancelPreview();
+
+  limit.value = '30';
+  await openPreview();
+  assert.match(byId('notice').textContent, /上限 0\.5 小时/);
+  assert.equal(byId('calendar-batch-dialog').open, false);
+
+  limit.value = '120';
+  await limit.dispatch('change');
+  assert.equal(byId('notice').hidden, true);
+  await openPreview();
+  assert.match(summary.textContent, /3 天异常，共请调休假 4 小时/);
+  assert.match(summary.textContent, /迟到不超过 2 小时/);
+  assert.doesNotMatch(summary.textContent, /2026-11-2[23]/);
+  assert.deepEqual(entry.apiRequests, []);
+  await byId('calendar-batch-confirm').click();
+  assert.deepEqual(entry.apiRequests.map(({ row, kind }) => [row.date, kind]), [
+    [newer, 'transfer'], [older, 'transfer'], ['2026-11-24', 'transfer'],
+  ]);
+});
+
 test('automatic transfers confirm once, submit A02 sequentially and refresh once for the whole batch', async t => {
   const entry = await workbench(t, {
     savedTheme: 'minimal', leaveApi: 'accepted', holdFirstSubmission: true,
@@ -2587,7 +2630,7 @@ test('automatic transfers discard stale reviews and keep manual calendar selecti
   await byId('leave-batch-start').click();
   assert.equal(byId('calendar-batch-title').textContent, '核对批量请假');
   assert.equal(byId('calendar-batch-confirm').textContent, '确认批量提交');
-  assert.doesNotMatch(byId('calendar-batch-summary').textContent, /60 分钟以内/);
+  assert.doesNotMatch(byId('calendar-batch-summary').textContent, /迟到不超过/);
   await byId('calendar-batch-cancel').click();
   assert.deepEqual(entry.steps, ['read']);
 });
@@ -2642,4 +2685,32 @@ test('automatic transfers never include early departures even if selected in the
   assert.deepEqual(entry.apiRequests.map(({ kind, row }) => [kind, row.date]), [['transfer', newer]]);
   assert.equal(byId('leave-batch-kind').value, 'annual');
   assert.equal(byId('leave-batch-count').textContent, '已选 1 条异常');
+});
+
+test('one-click transfer describes the selected limit and requires a fresh preview if the limit changes', async t => {
+  const entry = await workbench(t, {
+    savedTheme: 'minimal', leaveApi: 'accepted',
+    exceptionRows: [{ ...exceptions[0], actual: '17:00' }, { ...exceptions[1], actual: '17:01' }],
+  });
+  await entry.whenIdle();
+  const { byId } = entry;
+  const limit = byId('leave-auto-limit');
+  const preview = byId('leave-auto-start');
+  assert.equal(limit.attrs['aria-label'], '迟到时长上限');
+  assert.equal(limit.disabled, false);
+  limit.value = '480';
+  await limit.dispatch('change');
+  assert.match(preview.title, /迟到不超过 8 小时/);
+  await preview.click();
+  const summary = byId('calendar-batch-summary').textContent;
+  assert.match(summary, /1 天异常，共请调休假 8 小时/);
+  assert.match(summary, /WE-Time 试算/);
+  assert.doesNotMatch(summary, /17:01/);
+  limit.value = '120';
+  await limit.dispatch('change');
+  await byId('calendar-batch-confirm').click();
+  assert.equal(byId('calendar-batch-dialog').open, false);
+  assert.match(byId('notice').textContent, /已变化/);
+  assert.deepEqual(entry.steps, ['read']);
+  assert.deepEqual(entry.apiRequests, []);
 });

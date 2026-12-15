@@ -87,9 +87,6 @@
                 <div class="leave-batch-selection">
                   <label class="calendar-select-all"><input id="calendar-leave-select-all" type="checkbox" disabled> 全选未处理</label>
                   <p id="leave-batch-count" class="muted" role="status">已选 0 条异常</p>
-                  <button id="leave-auto-start" class="button secondary compact" type="button" disabled
-                    aria-haspopup="dialog" aria-controls="calendar-batch-dialog"
-                    title="预览本周期迟到 60 分钟以内的调休申请（A02）">自动处理</button>
                 </div>
                 <div class="actions">
                   <label class="leave-batch-kind" for="leave-batch-kind">假别
@@ -99,9 +96,23 @@
                     </select>
                   </label>
                   <label class="leave-batch-description" for="batch-leave-description">批量请假说明
-                    <input id="batch-leave-description" type="text" maxlength="200" placeholder="留空时按每笔时长填写">
+                    <input id="batch-leave-description" type="text" maxlength="200" placeholder="留空自动填写">
                   </label>
                   <button id="leave-batch-start" class="button primary compact" type="button" disabled>批量提交请假</button>
+                  <div class="leave-auto-actions" role="group" aria-label="迟到调休">
+                    <button id="leave-auto-start" class="button secondary compact" type="button" disabled
+                      aria-haspopup="dialog" aria-controls="calendar-batch-dialog">
+                      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="10" cy="10" r="8"></circle>
+                        <path d="M10 5.5V10l3 2"></path>
+                      </svg>
+                      一键调休
+                    </button>
+                    <label class="leave-auto-limit" for="leave-auto-limit" title="按实际迟到时长筛选，包含所选上限">
+                      <span aria-hidden="true">迟到 ≤</span>
+                      <select id="leave-auto-limit" aria-label="迟到时长上限" disabled></select>
+                    </label>
+                  </div>
                 </div>
               </div>
               <div class="calendar-weekday-viewport" aria-hidden="true">

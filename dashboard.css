@@ -193,7 +193,7 @@ button:disabled { cursor: default; opacity: .5; }
   aspect-ratio: 816 / 450;
   background: url("assets/lunar-asteroids.webp") center / contain no-repeat;
   opacity: .84;
-  animation: lunar-asteroid-drift 26s ease-in-out -6s infinite alternate paused;
+  animation: lunar-asteroid-drift 18s ease-in-out -4.15s infinite alternate paused;
 }
 [data-workbench-theme="lunar"] .workbench-lunar-terrain {
   display: block;
@@ -729,11 +729,18 @@ td { border-top: 1px solid var(--divider); overflow-wrap: anywhere; }
   padding: 10px 15px;
 }
 .leave-batch-toolbar { border-bottom: 1px solid var(--divider); }
+.leave-batch-toolbar > .actions {
+  flex: 1 1 730px;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
 .leave-batch-kind, .leave-batch-description {
   display: inline-flex;
   align-items: center;
   gap: 7px;
   font-size: 13px;
+  white-space: nowrap;
 }
 .leave-batch-kind select, #batch-leave-description {
   min-block-size: 34px;
@@ -745,8 +752,56 @@ td { border-top: 1px solid var(--divider); overflow-wrap: anywhere; }
   border-radius: 4px;
   box-shadow: inset 0 1px 3px #0007;
 }
-.leave-batch-kind option, #batch-leave-description::placeholder { font: inherit; }
-#batch-leave-description { width: min(240px, 46vw); min-width: 0; }
+.leave-batch-kind option, #leave-auto-limit option, #batch-leave-description::placeholder { font: inherit; }
+.leave-batch-description { flex: 1 1 202px; max-width: 325px; min-width: 0; }
+#batch-leave-description { flex: 1; min-width: 0; }
+.leave-auto-actions {
+  display: inline-flex;
+  margin-inline-start: 5px;
+  white-space: nowrap;
+}
+#leave-auto-start {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--accent);
+  background: var(--selection);
+  border-color: var(--control-border);
+  border-radius: 5px 0 0 5px;
+}
+#leave-auto-start:not(:disabled):hover { background: var(--hover); }
+.leave-auto-limit {
+  display: inline-flex;
+  align-items: center;
+  padding-inline-start: 10px;
+  font-size: 13px;
+  background: var(--input);
+  color: var(--muted);
+  border: 1px solid var(--control-border);
+  border-inline-start: none;
+  border-radius: 0 5px 5px 0;
+}
+#leave-auto-limit {
+  min-height: 32px;
+  padding-inline: 4px;
+  border: 0;
+  border-radius: 0 4px 4px 0;
+  color: var(--ink);
+  background: var(--input);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.leave-auto-limit:has(:disabled) { opacity: .5; }
+.leave-auto-limit:has(:enabled):hover { border-color: var(--accent); }
+@container attendance-workbench (max-width: 766px) {
+  .leave-batch-description { flex-basis: calc(100% - 174px); max-width: none; }
+  .leave-auto-actions { margin: 0; }
+}
+@container attendance-workbench (max-width: 484px) {
+  .leave-batch-toolbar > .actions { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .leave-batch-kind select, #leave-auto-start { flex: 1; }
+}
 ::placeholder { color: var(--muted); opacity: 1; }
 .leave-queue {
   margin-bottom: 16px;
@@ -1182,16 +1237,15 @@ table.approval-table tbody tr.approval-holiday-row > td:first-child { box-shadow
 @media (max-width: 460px) {
   .topbar-inner { column-gap: 8px; }
   .topbar-tools { justify-content: flex-start; gap: 5px 9px; }
-  .leave-batch-kind, .leave-batch-description, #approval-opinion, #leave-description, #punch-description {
+  .leave-batch-kind, .leave-batch-description, .leave-auto-limit, #approval-opinion, #leave-description, #punch-description {
     font-size: 16px;
   }
-  .leave-batch-description { flex-wrap: wrap; }
-  #batch-leave-description { width: min(220px, 58vw); }
   #action-dialog, #approval-dialog, #leave-history-dialog, #calendar-batch-dialog { padding: 16px; }
 }
 @media (pointer: coarse) {
   .button, .workbench-tabs button, .calendar-leave { min-block-size: 44px; }
   .leave-batch-kind select, #batch-leave-description, #workbench-theme { min-block-size: 44px; }
+  #leave-auto-limit { min-block-size: 42px; }
   .approval-toolbar label { display: inline-flex; align-items: center; min-block-size: 44px; }
   input[type="checkbox"] { inline-size: 21px; block-size: 21px; }
 }

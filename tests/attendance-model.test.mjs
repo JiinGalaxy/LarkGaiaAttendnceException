@@ -430,3 +430,26 @@ test('automatic transfers normalize labels and keep rounded leave within the att
   const period = { start: '2026-12-01', end: '2026-12-31' };
   assert.deepEqual(planLateTransfers(rows, period, []).entries.map(({ plan }) => plan.end), ['2026-12-01 09:30']);
 });
+
+test('every one-click limit includes the exact minute, excludes the next minute and never includes early leave', () => {
+  const date = '2026-12-02';
+  const period = { start: date, end: date };
+  function at(minutes) {
+    return new Date(Date.UTC(2026, 11, 2, 9, minutes)).toISOString().slice(11, 16);
+  }
+  for (let limit = 30; limit <= 480; limit += 30) {
+    for (const duration of [limit - 1, limit, limit + 1]) {
+      const rows = buildAttendanceRows([
+        { id: 1, date, type: '迟到(次)', expected: '09:00', actual: at(duration) },
+        { id: 2, date, type: '早退(次)', expected: '18:00', actual: '17:55' },
+      ], []);
+      const { entries } = planLateTransfers(rows, period, [], undefined, limit);
+      assert.deepEqual(entries.map(entry => entry.row.end), duration <= limit ? [date + ' ' + at(duration)] : [],
+        'limit ' + limit + ', actual ' + duration);
+    }
+  }
+  const rows = buildAttendanceRows([{ id: 1, date, type: '迟到', expected: '09:00', actual: '09:05' }], []);
+  for (const invalid of [0, 20, 31, 490, 510, NaN, Infinity]) {
+    assert.deepEqual(planLateTransfers(rows, period, [], undefined, invalid).entries, []);
+  }
+});

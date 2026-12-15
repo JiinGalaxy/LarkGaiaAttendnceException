@@ -17,7 +17,7 @@ import {
 import { createProgressCard, element } from './progress-card.mjs';
 import {
   buildAttendanceRows, findLeaveConflicts, hasCalendarSlotException, hasCalendarSlotLeave, hasPendingLeaveForPunch, leaveDescription,
-  planCalendarLeavePeriod, planLateTransfers, planLeavePeriod,
+  defaultLateTransferLimit, lateTransferLimits, planCalendarLeavePeriod, planLateTransfers, planLeavePeriod,
   punchActionTimes, punchCorrectionTimes, punchFormsForRow, sortProcessingForms, STATUS_LABELS,
 } from './we-time-model.mjs';
 import { createApprovalPanel } from './approval-panel.mjs';
@@ -54,6 +54,7 @@ const ui = {
   batchDescription: byId('batch-leave-description'),
   batchStart: byId('leave-batch-start'),
   autoStart: byId('leave-auto-start'),
+  autoLimit: byId('leave-auto-limit'),
   calendarBatchTitle: byId('calendar-batch-title'),
   calendarBatchDialog: byId('calendar-batch-dialog'),
   calendarBatchSummary: byId('calendar-batch-summary'),
@@ -117,9 +118,10 @@ let punchRecordView = emptyPunchRecordView();
 const selectedRows = new Set();
 const batchRecheckDelays = [2_000, 5_000, 10_000];
 
-function notify(message, tone = '') {
+function notify(message, tone = '', source = '') {
   ui.notice.textContent = message;
   ui.notice.dataset.tone = tone;
+  ui.notice.dataset.source = source;
   ui.notice.hidden = !message;
 }
 
@@ -736,7 +738,9 @@ function syncLeaveSelection() {
   ui.batchKind.disabled = locked || !canChoose;
   ui.batchDescription.disabled = locked || !eligible;
   ui.batchStart.disabled = locked || count === 0;
-  ui.autoStart.disabled = locked || !attendanceSnapshot || snapshotTabId === null;
+  const autoLocked = locked || !attendanceSnapshot || snapshotTabId === null;
+  ui.autoStart.disabled = autoLocked;
+  ui.autoLimit.disabled = autoLocked;
   ui.batchCount.textContent = `已选 ${count} 条异常`;
 }
 
@@ -1784,9 +1788,17 @@ function arrivalCorrectionConflict(row) {
   return '';
 }
 
-function automaticTransferReview() {
+function automaticTransferReview(maxLateMinutes) {
   const { rows, result: { period, forms } } = attendanceSnapshot;
-  return planLateTransfers(rows, period, forms, arrivalCorrectionConflict);
+  return planLateTransfers(rows, period, forms, arrivalCorrectionConflict, maxLateMinutes);
+}
+
+function lateTransferScope(minutes) {
+  return `本周期迟到不超过 ${minutes / 60} 小时`;
+}
+
+function updateTransferHint() {
+  ui.autoStart.title = `预览${lateTransferScope(Number(ui.autoLimit.value))}的记录，确认后申请调休假（A02）`;
 }
 
 function batchDescription(automatic) {
@@ -1798,18 +1810,19 @@ function dismissLeaveBatch() {
   ui.calendarBatchDialog.close();
 }
 
-function batchReviewSummary({ entries, automatic, kind, description }, skipped) {
+function batchReviewSummary({ entries, automatic, kind, description, maxLateMinutes }, skipped) {
   const lines = [];
   if (automatic) {
     const days = new Set(entries.map(entry => entry.row.date)).size;
     const minutes = entries.reduce((total, entry) => total + entry.plan.minutes, 0);
     lines.push(`本次有 ${days} 天异常，共请调休假 ${minutes / 60} 小时。是否提交？`,
-      `仅处理迟到 60 分钟以内 · 调休假（A02） · 共 ${entries.length} 笔`);
+      `${lateTransferScope(maxLateMinutes)} · 调休假（A02） · 共 ${entries.length} 笔`);
   } else {
     lines.push(`共 ${entries.length} 条 · ${leaveKinds[kind]}`);
   }
   lines.push(`请假说明 ${description || '按每笔时长填写'}`, '',
     ...entries.map(({ plan }) => displayInterval(plan.start, plan.end)));
+  if (automatic) lines.push('', '总时长按申请时段估算，实际扣减以 WE-Time 试算为准。');
   if (skipped.length) lines.push('', '以下记录不提交', ...skipped.map(({ row, reason }) => `${row.start} · ${reason}`));
   return lines.join('\n');
 }
@@ -1819,25 +1832,28 @@ async function startLeaveBatch(automatic) {
       ui.dialog.open || ui.calendarBatchDialog.open) return;
   const kind = automatic ? 'transfer' : ui.batchKind.value;
   if (!Object.hasOwn(leaveKinds, kind)) return;
+  const maxLateMinutes = automatic ? Number(ui.autoLimit.value) : null;
+  if (automatic && !lateTransferLimits.includes(maxLateMinutes)) return;
   const description = batchDescription(automatic);
   if (description.length > descriptionLimit) {
     notify('请假说明最多 200 字。', 'warning');
     return;
   }
   const calendar = calendarVisible();
-  const { entries, skipped } = automatic ? automaticTransferReview()
+  const { entries, skipped } = automatic ? automaticTransferReview(maxLateMinutes)
     : { entries: leaveBatchEntries(kind, calendar), skipped: [] };
   if (!entries.length) {
     if (!automatic) return;
     const reasons = [...new Set(skipped.map(item => item.reason))].join('。');
-    notify(reasons ? `本次没有可提交的调休申请。${reasons}。` : '本周期没有可自动申请调休的迟到异常（60 分钟以内）。');
+    notify(reasons ? `本次没有可提交的调休申请。${reasons}。`
+      : `本周期没有符合条件的迟到异常（上限 ${maxLateMinutes / 60} 小时）。`, '', 'auto-transfer');
     return;
   }
-  const batch = { entries, description, kind, automatic, tabId: snapshotTabId, period: attendanceSnapshot.result.period };
+  const batch = { entries, description, kind, automatic, maxLateMinutes, tabId: snapshotTabId, period: attendanceSnapshot.result.period };
   if (!automatic && !calendar) return runLeaveRequests(batch);
 
   leaveBatchReview = { snapshot: attendanceSnapshot, batch };
-  ui.calendarBatchTitle.textContent = automatic ? '自动处理迟到异常' : '核对批量请假';
+  ui.calendarBatchTitle.textContent = automatic ? '一键调休' : '核对批量请假';
   ui.calendarBatchConfirm.textContent = automatic ? '确认提交' : '确认批量提交';
   ui.calendarBatchSummary.textContent = batchReviewSummary(batch, skipped);
   ui.calendarBatchDialog.showModal();
@@ -1849,12 +1865,13 @@ async function confirmLeaveBatch() {
   dismissLeaveBatch();
   const { snapshot, batch } = reviewed;
   if (activeView !== 'attendance' || snapshot !== attendanceSnapshot || snapshotTabId !== batch.tabId ||
+      (batch.automatic && batch.maxLateMinutes !== Number(ui.autoLimit.value)) ||
       (!batch.automatic && (!calendarVisible() || batch.kind !== ui.batchKind.value)) ||
       batch.description !== batchDescription(batch.automatic)) {
     notify('批量请假内容已变化，请重新核对。', 'warning');
     return;
   }
-  const current = batch.automatic ? automaticTransferReview().entries : leaveBatchEntries(batch.kind, true);
+  const current = batch.automatic ? automaticTransferReview(batch.maxLateMinutes).entries : leaveBatchEntries(batch.kind, true);
   if (current.length !== batch.entries.length || !current.every(({ row, plan, calendarSlot }, index) => {
     const entry = batch.entries[index];
     return row === entry.row && samePeriod(plan, entry.plan) &&
@@ -2152,6 +2169,17 @@ for (const [control, calendar] of [[ui.selectAll, false], [ui.calendarSelectAll,
 }
 ui.batchKind.addEventListener('change', syncLeaveSelection);
 ui.batchStart.addEventListener('click', () => startLeaveBatch(false));
+for (const minutes of lateTransferLimits) {
+  const option = element('option', `${minutes / 60} 小时`);
+  option.value = String(minutes);
+  ui.autoLimit.append(option);
+}
+ui.autoLimit.value = String(defaultLateTransferLimit);
+updateTransferHint();
+ui.autoLimit.addEventListener('change', () => {
+  updateTransferHint();
+  if (ui.notice.dataset.source === 'auto-transfer') notify('');
+});
 ui.autoStart.addEventListener('click', () => startLeaveBatch(true));
 ui.calendarBatchCancel.addEventListener('click', dismissLeaveBatch);
 ui.calendarBatchConfirm.addEventListener('click', confirmLeaveBatch);
