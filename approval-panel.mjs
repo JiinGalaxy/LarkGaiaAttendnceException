@@ -4,6 +4,7 @@ import { isOrdinaryLeave } from './approval-api-records.mjs';
 import { approvalApiRequest } from './approval-api-transport.mjs';
 import { readApprovalApi, readApprovalResultApi } from './approval-read-api.mjs';
 import { approvalReadRequest } from './approval-read-transport.mjs';
+import { transferLeaveName } from './we-time-model.mjs';
 import { adjacentChineseHolidays } from './china-holiday-calendar.mjs';
 import { findSource, refreshSleepingSource, runInSource, waitForSourceResult, watchSourceMessages } from './source-session.mjs';
 import { createProgressCard, element } from './progress-card.mjs';
@@ -155,8 +156,6 @@ function displayedPeriod(item) {
   if (clock) return [period, clock].filter(Boolean).join(' ');
   return [period, '时间未列出'].filter(Boolean).join(' · ');
 }
-
-const transferLeaveName = /^(?:A02|(?:A02\s*[-–—:：]?\s*)?(?:调休假?(?:\s*Transfer Leave)?|Transfer Leave)(?:\s*[（(]A02[）)])?)$/i;
 
 function transferLeaveHolidays(item) {
   if (item.leaveGrouped === true) return [];

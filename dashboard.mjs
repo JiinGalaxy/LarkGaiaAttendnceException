@@ -1,5 +1,6 @@
 import { getTenantSettings, resolveTenantSettings, tenantSettingsKey } from './tenant-settings.mjs';
 import { readWeTimePage } from './h5-reader.mjs';
+import { estimatePeriod, readTransferEstimate } from './transfer-estimate.mjs';
 import { attendanceReadRequest } from './attendance-read-transport.mjs';
 import { readExceptionsApi } from './exception-read-api.mjs';
 import { readPersonalFormsApi } from './personal-forms-api.mjs';
@@ -33,6 +34,8 @@ const ui = {
   workbenchTheme: byId('workbench-theme'),
   backgroundMotion: byId('background-motion'),
   refresh: byId('refresh'),
+  estimate: byId('estimate-transfer'),
+  estimateDialog: byId('estimate-dialog'),
   connect: byId('connect'),
   period: byId('period'),
   notice: byId('notice'),
@@ -132,6 +135,7 @@ function attendanceControls(selector) {
 function setBusy(value) {
   busy = value;
   ui.refresh.disabled = value;
+  ui.estimate.disabled = value;
   ui.connect.disabled = value;
   for (const tab of tabs) tab.setAttribute('aria-disabled', String(value));
   for (const button of attendanceControls('.record-action')) {
@@ -143,6 +147,7 @@ function setBusy(value) {
 }
 
 function clearResults() {
+  ui.estimate.hidden = true;
   snapshotTabId = null;
   attendanceSnapshot = null;
   selectedRows.clear();
@@ -791,6 +796,7 @@ function showResults(snapshot, tabId, { loading, failed } = {}) {
   const { rows, result: { period, exceptions, forms } } = snapshot;
   if (!loading) {
     snapshotTabId = tabId;
+    ui.estimate.hidden = false;
     attendanceSnapshot = snapshot;
     requiresRefresh = false;
   }
@@ -1395,11 +1401,12 @@ function scheduleLeaveBatchRecheck(batch) {
 
 async function readAttendance(source, options, sourceOptions = {}, progress = () => {}) {
   const { exceptionsOnly, formsOnly, punchOnly, punchDate, includePunches, leaveOnly } = options ?? {};
-  const deadline = Math.min(Date.now() + 15_000, options?.deadline ?? Infinity);
+  const deadline = Math.min(Date.now() + (options?.estimate ? 30_000 : 15_000), options?.deadline ?? Infinity);
   const unavailable = { error: 'UNAVAILABLE', message: '暂时无法通过接口读取 WE-Time。' };
   const transportOptions = { background: true, ...sourceOptions };
   let terminal;
   const request = async (command, expiresAt = deadline) => {
+    if (options?.estimate && !ui.estimateDialog.open) return unavailable;
     if (terminal || Date.now() >= expiresAt) return terminal ?? unavailable;
     const result = await waitForSourceResult(runInSource(source, attendanceReadRequest,
       [{ ...command, expiresAt }], { ...transportOptions, world: 'MAIN' }),
@@ -1407,6 +1414,10 @@ async function readAttendance(source, options, sourceOptions = {}, progress = ()
     if (['LOGIN_REQUIRED', 'DRAFT_OPEN', 'SOURCE_SLEEPING', 'BUSY'].includes(result?.error)) terminal = result;
     return result;
   };
+  if (options?.estimate) {
+    const estimate = await readTransferEstimate(request, options.estimate, deadline);
+    return terminal ?? estimate;
+  }
   const fromPage = () => terminal ?? runInSource(source, readWeTimePage, options ? [options] : [], transportOptions);
   if (exceptionsOnly) {
     const result = await readExceptionsApi(request, { deadline });
@@ -2105,7 +2116,7 @@ function setupBackgroundMotion(syncBridge) {
 
 async function reloadExtensionWhenIdle(_version, prepare) {
   const idle = () => !busy && awaitingLogin === null && !ui.dialog.open &&
-    !ui.calendarBatchDialog.open && !byId('approval-dialog').open;
+    !ui.calendarBatchDialog.open && !ui.estimateDialog.open && !byId('approval-dialog').open;
   if (!idle() || !navigator.locks || typeof chrome.runtime.reload !== 'function') return false;
   const options = { ifAvailable: true };
   return navigator.locks.request('we-time-batch-leave', options, async leaveLock => {
@@ -2151,6 +2162,40 @@ chrome.storage.onChanged?.addListener((changes, area) => {
 });
 ui.inspectorClose.addEventListener('click', () => closeDocumentInspector(true));
 ui.connect.addEventListener('click', connect);
+byId('estimate-close').addEventListener('click', () => ui.estimateDialog.close());
+ui.estimate.addEventListener('click', async () => {
+  if (busy || snapshotTabId === null || activeView !== 'attendance') return;
+  const period = estimatePeriod();
+  const status = byId('estimate-status');
+  const values = byId('estimate-values');
+  values.hidden = true;
+  status.hidden = false;
+  status.textContent = '正在读取打卡记录和调休单…';
+  byId('estimate-period').textContent = period.start + ' 至 ' + period.end + '（含首尾两天）';
+  ui.estimateDialog.showModal();
+  setBusy(true);
+  try {
+    const source = await findCurrentSource({ includeDiscarded: true });
+    if (!source || source.id !== snapshotTabId) throw new Error('请刷新核对后重新估算。');
+    const recovery = await refreshSleepingSource(source, message => { status.textContent = message; });
+    if (recovery?.error) throw new Error(recovery.message);
+    const session = await checkSourceSession(source);
+    if (!session?.ok) throw new Error(session?.message || '请重新连接 WE-Time。');
+    const result = await readAttendance(source, { estimate: period });
+    if (result.error) throw new Error(result.message);
+    if (!ui.estimateDialog.open) return;
+    for (const key of ['earned', 'approved', 'pending', 'available']) {
+      byId('estimate-' + key).textContent = Number(result[key].toFixed(2)) + ' 小时';
+    }
+    status.hidden = true;
+    values.hidden = false;
+  } catch (error) {
+    status.textContent = error?.message || '暂时无法估算，请稍后重试。';
+  } finally {
+    setBusy(false);
+  }
+});
+
 ui.refresh.addEventListener('click', () => {
   if (busy) return;
   if (displayedBatch) displayedBatch.dismissed = true;

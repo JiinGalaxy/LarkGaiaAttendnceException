@@ -59,6 +59,8 @@ function leaveRecord(id, status, fields) {
   const description = readable(fields.ReasonDetail) ?? readable(fields.Remark);
   const workItemId = recordId(fields.WorkItemId);
   return { id, processId: id, type, status, start, end,
+    ...(readable(fields.LeaveCode) ? { leaveCode: fields.LeaveCode.trim() } : {}),
+    ...(fields.LeaveHours != null ? { leaveHours: fields.LeaveHours, leaveUnit: fields.LeaveUnit } : {}),
     ...(workItemId ? { workItemId } : {}), ...(reason ? { reason } : {}), ...(description ? { description } : {}) };
 }
 

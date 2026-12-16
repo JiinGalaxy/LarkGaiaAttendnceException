@@ -3,7 +3,7 @@ export async function attendanceReadRequest(command, configuredCompanyCode) {
   const expectedCompany = typeof configuredCompanyCode === 'string' ? configuredCompanyCode.toLowerCase() : '';
   const origin = 'https://feishu30.gaiaworkforce.com';
   const punchType = 'ExceptionHandlingprocess';
-  const operations = ['check-session', 'form-types', 'form-heads', 'punch-detail', 'exception-periods', 'exception-details'];
+  const operations = ['punch-sheet', 'daily-punches', 'check-session', 'form-types', 'form-heads', 'leave-hours', 'punch-detail', 'exception-periods', 'exception-details'];
   const params = command ?? {};
   const { op, expiresAt } = params;
   const hash = location.hash;
@@ -75,7 +75,7 @@ export async function attendanceReadRequest(command, configuredCompanyCode) {
     const raw = card?.formDetail;
     const dates = ['CreateDTM', 'CreateDateTime', 'CreateTime', 'CreatedAt', 'ApplyDTM', 'ApplyDate'];
     const formDetail = pick(raw, [...dates, 'ProcessId', 'WorkItemId', 'ApproveState', 'FormNumber', 'FormNum',
-      'StartDate', 'StartTime', 'EndDate', 'EndTime', 'LeaveId', 'LeaveCode', 'LeaveMode', 'LeaveType', 'LeaveName',
+      'StartDate', 'StartTime', 'EndDate', 'EndTime', 'LeaveId', 'LeaveCode', 'LeaveHours', 'LeaveUnit', 'LeaveMode', 'LeaveType', 'LeaveName',
       'Reason', 'IsShowReason', 'ReasonDetail', 'Remark', 'ExceptionDate', 'ExceptionName', 'ItemCounts', 'SubFormCount', 'subFormCount',
       'IsShowReasonDetail', 'ExceptionStartDate', 'ExceptionEndDate', 'FirstExceptionDate', 'LastExceptionDate']);
     if (card?.formType === 'PROCESSLEAVEFORM' && raw?.LeaveId != null &&
@@ -142,15 +142,35 @@ export async function attendanceReadRequest(command, configuredCompanyCode) {
         else if (Array.isArray(result.detail)) data = { count, detail: result.detail.map(card => projectHead(card, utils, workflow)) };
         break;
       }
+      case 'leave-hours':
       case 'punch-detail': {
+        const detailType = op === 'leave-hours' ? 'PROCESSLEAVEFORM' : punchType;
         const { processId, workItemId = '' } = params;
         if (!id(processId) || workItemId !== '' && !id(workItemId)) return unavailable();
-        const isNew = workflow.some(item => item.FormType === punchType && item.IsUseNewWorkflow === true);
+        const isNew = workflow.some(item => item.FormType === detailType && item.IsUseNewWorkflow === true);
         const result = await read('post', '/v5.2/History/GetMyFormDetailInfo', {
-          ...flags, formType: punchType, RequestSource: 0, processId, workItemId, IsUseNewWorkflow: isNew,
+          ...flags, formType: detailType, RequestSource: 0, processId, workItemId, IsUseNewWorkflow: isNew,
           isNewCancelForm: true, isOpenGetClassName: true, IsSplitOTAccrual: true, IsInvokeWorkflow: isNew,
         });
-        if (result?.formDetail && typeof result.formDetail === 'object') data = projectPunch(result.formDetail);
+        const detail = result?.formDetail;
+        if (!detail || typeof detail !== 'object') break;
+        if (op === 'punch-detail') data = projectPunch(detail);
+        else if (String(detail.ProcessId) === processId) data = pick(detail, ['LeaveHours', 'LeaveUnit', 'ApproveState']);
+        break;
+      }
+      case 'punch-sheet': {
+        const { beginDate, endDate } = params;
+        if (!date(beginDate) || !date(endDate) || beginDate > endDate ||
+            beginDate.slice(0, 7) !== endDate.slice(0, 7)) return unavailable();
+        const result = await read('post', '/Exception/GetEmployeePunchTimeInfoNew', { beginDate, endDate, ...flags });
+        if (Array.isArray(result)) data = result.map(day => pick(day,
+          ['CALENDARDATE', 'TimeFrom', 'TimeTo', 'TimeSecondFrom', 'TimeSecondTo']));
+        break;
+      }
+      case 'daily-punches': {
+        if (!date(params.punchDate)) return unavailable();
+        const result = await read('get', '/Card/GetPunchCardUserInfo', { punchDate: params.punchDate });
+        if (Array.isArray(result?.pushCardList)) data = result.pushCardList.map(row => row.punchDateTime);
         break;
       }
       case 'exception-periods': {

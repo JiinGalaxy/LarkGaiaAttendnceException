@@ -35,12 +35,16 @@ function parseDay(date) {
   return Number.isFinite(time) && dayText(time) === date ? time : NaN;
 }
 
+export function chineseHoliday(date) {
+  return announcedHolidays.find(([first, last]) => first <= date && date <= last)?.[2];
+}
+
 export function adjacentChineseHolidays(startDate, endDate = startDate) {
   const start = parseDay(startDate);
   const end = parseDay(endDate);
   if (!(start <= end)) return [];
   return [dayText(start - dayMs), dayText(end + dayMs)].flatMap(date => {
-    const holiday = announcedHolidays.find(([first, last]) => first <= date && date <= last);
-    return holiday ? [{ date, name: holiday[2] }] : [];
+    const holiday = chineseHoliday(date);
+    return holiday ? [{ date, name: holiday }] : [];
   });
 }

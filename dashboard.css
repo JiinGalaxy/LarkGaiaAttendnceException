@@ -1225,7 +1225,7 @@ table.approval-table tbody tr.approval-holiday-row > td:first-child { box-shadow
   border-color: #904355;
 }
 
-#action-dialog, #approval-dialog, #leave-history-dialog, #calendar-batch-dialog {
+#estimate-dialog, #action-dialog, #approval-dialog, #leave-history-dialog, #calendar-batch-dialog {
   width: min(440px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
   padding: 22px;
@@ -1236,10 +1236,16 @@ table.approval-table tbody tr.approval-holiday-row > td:first-child { box-shadow
   background: var(--solid-panel);
   box-shadow: inset 0 1px #e9f4ff17, 0 0 0 3px #080d15af, 0 16px 50px #030711aa;
 }
+#estimate-dialog p { margin: 12px 0; line-height: 1.6; }
+#estimate-values { margin-block: 16px; }
+#estimate-values div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; }
+#estimate-values dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#estimate-values div:last-child { border-top: 1px solid var(--control-border); font-size: 1.15em; font-weight: 700; }
+#estimate-disclaimer { font-size: 13px; }
 #leave-history-dialog { width: min(760px, calc(100vw - 32px)); }
 #leave-history-dialog .calendar-history-scroll { margin-block: 15px; }
 dialog::backdrop { background: #060b1aba; }
-[data-workbench-theme="minimal"] :is(#action-dialog, #approval-dialog, #leave-history-dialog, #calendar-batch-dialog) {
+[data-workbench-theme="minimal"] :is(#estimate-dialog, #action-dialog, #approval-dialog, #leave-history-dialog, #calendar-batch-dialog) {
   box-shadow: 0 18px 55px #0008;
 }
 [data-workbench-theme="minimal"] dialog::backdrop { background: #080808bb; }
@@ -1325,7 +1331,7 @@ dialog::backdrop { background: #060b1aba; }
   .leave-batch-kind, .leave-batch-description, .leave-auto-limit, #approval-opinion, #leave-description, #punch-description {
     font-size: 16px;
   }
-  #action-dialog, #approval-dialog, #leave-history-dialog, #calendar-batch-dialog { padding: 16px; }
+  #estimate-dialog, #action-dialog, #approval-dialog, #leave-history-dialog, #calendar-batch-dialog { padding: 16px; }
 }
 @media (pointer: coarse) {
   .button, .workbench-tabs button, .calendar-leave { min-block-size: 44px; }

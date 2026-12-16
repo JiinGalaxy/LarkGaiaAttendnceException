@@ -392,6 +392,14 @@ async function workbench(t, {
           }
           const sent = data => [{ result: { ok: true, data } }];
           switch (command.op) {
+            case 'punch-sheet': {
+              const sheet = [];
+              for (let ms = Date.parse(command.beginDate); ms <= Date.parse(command.endDate); ms += 86400000) {
+                sheet.push({ CALENDARDATE: new Date(ms).toISOString().slice(0, 10), TimeFrom: '', TimeTo: '' });
+              }
+              return sent(sheet);
+            }
+            case 'daily-punches': return sent([]);
             case 'exception-periods':
               return sent({ selectedPeriod: '1', periods: [{
                 periodNumber: 1, startDate: attendancePeriod.start, endDate: attendancePeriod.end,
@@ -2713,4 +2721,23 @@ test('one-click transfer describes the selected limit and requires a fresh previ
   assert.match(byId('notice').textContent, /已变化/);
   assert.deepEqual(entry.steps, ['read']);
   assert.deepEqual(entry.apiRequests, []);
+});
+
+test('estimate dialog reads on demand, can close and refreshes without submitting', async t => {
+  const work = await workbench(t, { attendanceApi: true });
+  await work.whenIdle();
+  const { byId, attendanceApiCalls } = work;
+  const sheets = () => attendanceApiCalls.filter(cmd => cmd.op === 'punch-sheet').length;
+  assert.equal(sheets(), 0);
+  for (let i = 1; i <= 2; i++) {
+    await byId('estimate-transfer').click();
+    await work.whenIdle();
+    assert.equal(byId('estimate-dialog').open, true);
+    assert.equal(byId('estimate-values').hidden, false, byId('estimate-status').textContent);
+    assert.equal(byId('estimate-available').textContent, '0 小时');
+    assert.equal(sheets(), i * 3);
+    await byId('estimate-close').click();
+    assert.equal(byId('estimate-dialog').open, false);
+  }
+  assert.equal(work.apiRequests.length + work.requests.length, 0);
 });

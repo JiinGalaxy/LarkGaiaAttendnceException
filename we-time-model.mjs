@@ -1,3 +1,5 @@
+export const transferLeaveName = /^(?:A02|(?:A02\s*[-–—:：]?\s*)?(?:调休假?(?:\s*Transfer Leave)?|Transfer Leave)(?:\s*[（(]A02[）)])?)$/i;
+
 export const STATUS_LABELS = Object.freeze({
   __proto__: null,
   ACTIVE: '审核中',

@@ -63,6 +63,7 @@
     <section id="attendance-panel" role="tabpanel" aria-labelledby="attendance-tab">
       <div class="pane-heading">
         <p id="period" class="muted" hidden></p>
+        <button id="estimate-transfer" class="button secondary" type="button" aria-haspopup="dialog" aria-controls="estimate-dialog" hidden>调休时长估算</button>
         <button id="refresh" class="button secondary" type="button" hidden>刷新核对</button>
       </div>
       <p id="notice" class="notice" role="status">正在核对飞书登录状态…</p>
@@ -212,6 +213,22 @@
     </section>
   </main>
   <footer class="workbench-footer"><span class="developer-credit">开发者 yinjinalu</span></footer>
+  <dialog id="estimate-dialog" aria-labelledby="estimate-title" aria-describedby="estimate-disclaimer">
+    <h2 id="estimate-title">调休时长估算</h2>
+    <p id="estimate-period" class="muted"></p>
+    <p id="estimate-status" role="status"></p>
+    <dl id="estimate-values" hidden>
+      <div><dt>累计可用调休加班时长</dt><dd id="estimate-earned"></dd></div>
+      <div><dt>已审批通过的调休</dt><dd id="estimate-approved"></dd></div>
+      <div><dt>当月正在审批中的调休</dt><dd id="estimate-pending"></dd></div>
+      <div><dt>预计可申请调休</dt><dd id="estimate-available"></dd></div>
+    </dl>
+    <p class="muted">工作日从 18:30 起算，周末和节假日按当天首次到末次打卡计算。每天只计满半小时的部分。</p>
+    <p id="estimate-disclaimer">该数据是根据打卡时间估算，仅供参考，具体时间请和对应的HR进行确认。</p>
+    <div class="dialog-actions">
+      <button id="estimate-close" type="button" class="button secondary">关闭</button>
+    </div>
+  </dialog>
   <dialog id="calendar-batch-dialog" aria-labelledby="calendar-batch-title" aria-describedby="calendar-batch-summary">
     <h2 id="calendar-batch-title">核对批量请假</h2>
     <p id="calendar-batch-summary" class="muted"></p>

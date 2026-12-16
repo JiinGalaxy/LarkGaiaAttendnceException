@@ -127,3 +127,14 @@ test('projects the personal leave reason and its visibility flag independently o
     ProcessId: 'P1', Reason: '就医', IsShowReason: 'Y', ReasonDetail: '预约',
   });
 });
+
+test('estimate reads only personal punch times, strips location and rejects malformed dates', async () => {
+  const sheet = '/Exception/GetEmployeePunchTimeInfoNew', day = '/Card/GetPunchCardUserInfo';
+  const date = '2026-12-12';
+  const site = fixture({[sheet]:[{CALENDARDATE:date,TimeTo:'19:00',personId:'ignored'}],
+    [day]:{pushCardList:[{punchDateTime:date+' 19:00:00',punchAddress:'private'}]}});
+  assert.deepEqual((await site.call({op:'punch-sheet',beginDate:date,endDate:date})).data,[{CALENDARDATE:date,TimeTo:'19:00'}]);
+  assert.deepEqual((await site.call({op:'daily-punches',punchDate:date})).data,[date+' 19:00:00']);
+  assert.equal((await site.call({op:'daily-punches',punchDate:'2026-12-32'})).error,'UNAVAILABLE');
+  assert.deepEqual(site.calls.map(row=>row.route),[sheet,day]);
+});
