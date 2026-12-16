@@ -1,4 +1,4 @@
-@font-face {
+﻿@font-face {
   font-family: "Michroma";
   src: url("assets/michroma-latin.woff2") format("woff2");
   font-weight: 400;
@@ -280,11 +280,11 @@ body[data-background-motion="playing"] .workbench-world { animation-play-state: 
   cursor: pointer;
 }
 .brand-version:not(:disabled):hover,
-.brand-version[data-update-available="true"] {
+.brand-version[data-update="available"] {
   color: var(--accent);
   border-color: var(--control-border);
 }
-.brand-version[data-update-available="true"]::after {
+.brand-version[data-update="available"]::after {
   content: "";
   inline-size: 4px;
   block-size: 4px;

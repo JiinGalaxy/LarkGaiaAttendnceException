@@ -23,7 +23,7 @@ import {
 import { createApprovalPanel } from './approval-panel.mjs';
 import { createAttendanceCalendar } from './attendance-calendar.mjs';
 import { createBridgeWeather } from './bridge-weather.mjs';
-import { mountExtensionUpdate } from './extension-update.mjs';
+import { mountVersionChip } from './src/updater/ui.mjs';
 
 const byId = id => document.getElementById(id);
 const views = ['attendance', 'approval'];
@@ -2103,29 +2103,6 @@ function setupBackgroundMotion(syncBridge) {
   update();
 }
 
-async function reloadExtensionWhenIdle(_version, prepare) {
-  const idle = () => !busy && awaitingLogin === null && !ui.dialog.open &&
-    !ui.calendarBatchDialog.open && !byId('approval-dialog').open;
-  if (!idle() || !navigator.locks || typeof chrome.runtime.reload !== 'function') return false;
-  const options = { ifAvailable: true };
-  return navigator.locks.request('we-time-batch-leave', options, async leaveLock => {
-    if (!leaveLock) return false;
-    return navigator.locks.request('we-time-batch-approval', options, async approvalLock => {
-      if (!approvalLock || !idle()) return false;
-      if (prepare) {
-        setBusy(true);
-        try {
-          if (!await prepare()) return false;
-        } finally {
-          setBusy(false);
-        }
-      }
-      chrome.runtime.reload();
-      return true;
-    });
-  });
-}
-
 const syncBridge = setupBridgeWeather();
 setupWorkbenchTheme(syncBridge);
 setupBackgroundMotion(syncBridge);
@@ -2135,11 +2112,7 @@ if (typeof ResizeObserver === 'function') {
   });
   toolbarObserver.observe(byId('leave-toolbar'), { box: 'border-box' });
 }
-mountExtensionUpdate({
-  button: byId('extension-update'),
-  status: byId('extension-update-status'),
-  reloadWhenIdle: reloadExtensionWhenIdle,
-});
+mountVersionChip(byId('extension-update'), { onOpen: () => { location.href = 'app.html#settings'; } });
 chrome.storage.onChanged?.addListener((changes, area) => {
   const change = changes[tenantSettingsKey];
   if (area !== 'local' || !change) return;

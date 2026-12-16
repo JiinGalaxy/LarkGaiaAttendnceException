@@ -1,19 +1,23 @@
 {
   "manifest_version": 3,
-  "name": "AEOMS 飞书盖亚考勤异常处理工具",
-  "version": "0.5.13",
-  "version_name": "beta 0.5.13",
-  "description": "核对 WE-Time 考勤异常，支持单笔补卡、批量请假和逐笔审批。开发者 yinjinalu。",
+  "name": "AEOMS 考勤加班工作台",
+  "version": "1.0.0",
+  "version_name": "1.0.0",
+  "description": "读取 WE-Time 本人打卡，按公司规则自动计算加班；处理考勤异常、请假、补卡和审批，内置一键更新。",
+  "minimum_chrome_version": "116",
   "permissions": [
     "activeTab",
+    "alarms",
     "scripting",
     "storage"
   ],
-  "optional_permissions": [
-    "nativeMessaging"
-  ],
   "optional_host_permissions": [
-    "https://feishu30.gaiaworkforce.com/*"
+    "https://feishu30.gaiaworkforce.com/*",
+    "https://api.github.com/*",
+    "https://github.com/*",
+    "https://objects.githubusercontent.com/*",
+    "https://release-assets.githubusercontent.com/*",
+    "https://*/*"
   ],
   "icons": {
     "16": "icons/calendar-16.png",
@@ -22,7 +26,7 @@
     "128": "icons/calendar-128.png"
   },
   "action": {
-    "default_title": "打开 AEOMS 考勤工作台",
+    "default_title": "打开 AEOMS 考勤加班工作台",
     "default_icon": {
       "16": "icons/calendar-16.png",
       "24": "icons/calendar-24.png",
@@ -36,6 +40,5 @@
   "options_ui": {
     "page": "options.html",
     "open_in_tab": true
-  },
-  "update_url": "https://raw.githubusercontent.com/JiinGalaxy/LarkGaiaAttendnceException/main/releases/update.xml"
+  }
 }
