@@ -4,17 +4,16 @@
 
 这是一个 Microsoft Edge 扩展，用于处理 WE-Time 考勤异常、请假、补卡和审批。扩展复用飞书官方登录，不索取密码。接口不可用时，会通过已登录的 WE-Time 标签页核对或补齐。请先确认你的组织允许安装第三方扩展。
 
-## 本次更新（beta 0.5.13）
+## 本次更新（beta 0.5.14）
 
-**[下载 0.5.13 扩展 ZIP][extension-zip]** · **[下载更新助手 ZIP][updater-zip]** · [图文安装说明](#安装与连接) · [设置一键更新](#解压版一键更新)
+**[下载 0.5.14 扩展 ZIP][extension-zip]** · **[下载更新助手 ZIP][updater-zip]** · [图文安装说明](#安装与连接) · [设置一键更新](#解压版一键更新)
 
-[extension-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.13/LarkGaiaAttendnceException.zip
-[updater-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.13/AEOMS-local-updater.zip
+[extension-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.14/LarkGaiaAttendnceException.zip
+[updater-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.14/AEOMS-local-updater.zip
 
-- 本地开发版在「异常处理」中增加了「调休时长估算」。点击后可查看累计加班、已通过调休、当月审批中调休和预计可申请时长。上方已发布的 0.5.13 安装包暂不包含此功能。
-- 「极简」的日历、审核表格和弹窗统一使用石墨灰底色和雾白按钮。上班格稍亮，下班格稍暗。勾选节假日相邻的调休单后，整行仍会标红。
-- 「自动处理」更名为「一键调休」，移到「批量提交请假」后面。迟到时长上限默认 1 小时，可选 0.5～8 小时，每档相差 0.5 小时。只处理迟到，确认后才提交。
-- 「月面终端」的浮石单程移动时间从 26 秒缩短到 18 秒。点「暂停背景动效」仍可让浮石停下。
+- 在「异常处理」中，点击「刷新核对」旁的「调休时长估算」，即可查看累计加班、已通过调休、当月审批中调休和预计可申请时长。查询不会提交申请。
+- 加班和已通过调休按查询日往前推两个月计算。工作日从 18:30 起算，周末和节假日按当天首末打卡时间计算，每天只计满半小时的部分。已撤销、已驳回的调休不扣减。
+- 估算结果仅供参考，实际可用时长请向 HR 确认。此版本尚未完成登录账号下的端到端验证。
 
 ## 安装与连接
 
