@@ -1,19 +1,20 @@
-# AEOMS 飞书盖亚考勤异常处理工具
+# AEOMS 考勤加班工作台
 
 开发者 **yinjinalu** · 非飞书或盖雅官方扩展
 
-这是一个 Microsoft Edge 扩展，用于处理 WE-Time 考勤异常、请假、补卡和审批。扩展复用飞书官方登录，不索取密码。接口不可用时，会通过已登录的 WE-Time 标签页核对或补齐。请先确认你的组织允许安装第三方扩展。
+这是一个 Microsoft Edge 扩展。它读取 WE-Time 中本人的打卡记录，按公司规则计算每天的加班时长，也可以处理考勤异常、请假、补卡和审批。扩展复用飞书官方登录，不索取密码。数据只保存在本机浏览器。请先确认你的组织允许安装第三方扩展。
 
-## 本次更新（beta 0.5.13）
+## 本次更新（1.0.0）
 
-**[下载 0.5.13 扩展 ZIP][extension-zip]** · **[下载更新助手 ZIP][updater-zip]** · [图文安装说明](#安装与连接) · [设置一键更新](#解压版一键更新)
+[图文安装说明](#安装与连接) · [加班计算规则](#加班计算) · [一键更新](#更新方式)
 
-[extension-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.13/LarkGaiaAttendnceException.zip
-[updater-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.13/AEOMS-local-updater.zip
-
-- 「极简」的日历、审核表格和弹窗统一使用石墨灰底色和雾白按钮。上班格稍亮，下班格稍暗。勾选节假日相邻的调休单后，整行仍会标红。
-- 「自动处理」更名为「一键调休」，移到「批量提交请假」后面。迟到时长上限默认 1 小时，可选 0.5～8 小时，每档相差 0.5 小时。只处理迟到，确认后才提交。
-- 「月面终端」的浮石单程移动时间从 26 秒缩短到 18 秒。点「暂停背景动效」仍可让浮石停下。
+- 新增「考勤与加班」界面。点工具栏图标直接打开，包含总览、加班日历、每日明细、加班规则、连接与更新五页。
+- 按公司规则自动计算加班：8:30 前到岗 18:00 起算，8:30–9:00 到岗 19:00 起算；周末和节假日按实际工作时长计算并剔除午休、晚饭时间。
+- 8:30 之前的打卡一律按 8:30 计算。加班以 0.5 小时为单位向下取整，单日不足 0.5 小时不计。
+- 内置 2025–2027 年国务院放假和调休安排，调休上班日按工作日计算。
+- 每天可查看计算过程和时间轴，可手动修正打卡（只影响本机计算），可导出 CSV。
+- 连接 WE-Time 时如未登录，会在前台打开飞书登录页，登录后自动返回并读取。新增「运行诊断」，逐项检查授权、页面和接口。
+- 一键更新改为扩展内置，不再需要 Python 更新助手。原「异常与审批」工作台保留，可从侧边栏进入。
 
 ## 安装与连接
 
@@ -21,12 +22,7 @@
 
 ### 第一步　下载并解压
 
-| 你要做什么 | 下载哪个文件 | 下载后怎么做 |
-| --- | --- | --- |
-| 安装 AEOMS，处理考勤和审批 | [LarkGaiaAttendnceException.zip][extension-zip] | 解压后，按下图在 Edge 中加载扩展。 |
-| 点击版本号自动安装新版 | [AEOMS-local-updater.zip][updater-zip] | **需要单独下载更新助手**。先装好扩展，再按[一键更新说明](#解压版一键更新)操作。 |
-
-如果只使用考勤和审批功能，下载第一个文件即可。将**扩展 ZIP** 解压到准备长期保留的文件夹。打开文件夹，确认能直接看到 `manifest.json`。如果里面还有一层同名文件夹，就再打开一层。
+从 [GitHub 发行页](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/latest) 下载扩展 ZIP，解压到准备长期保留的文件夹。打开文件夹，确认能直接看到 `manifest.json`。如果里面还有一层同名文件夹，就再打开一层。
 
 ![下载和解压示意图，左侧标出插件 ZIP，右侧标出包含 manifest.json 的文件夹](docs/images/install-download.png)
 
@@ -44,9 +40,9 @@ Edge 会从这个文件夹运行扩展。安装后可以删除 ZIP，**请勿移
 
 ### 第三步　连接 WE-Time
 
-1. 点击 Edge 工具栏上的「扩展」拼图图标，选择 AEOMS。若工作台已显示考勤周期和「我的异常」，就可以直接使用。
-2. 点击「连接 WE-Time」，按 Edge 提示允许访问 `feishu30.gaiaworkforce.com`。如果出现飞书登录页，用自己的账号登录。
-3. 登录后，工作台会自动读取考勤记录。看到考勤周期和「我的异常」就表示连接成功。
+1. 点击 Edge 工具栏上的「扩展」拼图图标，选择 AEOMS，会打开「考勤与加班」界面。
+2. 点击右上角「连接 WE-Time」，按 Edge 提示允许访问 `feishu30.gaiaworkforce.com`。如果未登录，会打开飞书登录页，用自己的账号登录。
+3. 登录后会自动切回并读取本考勤周期的打卡，看到加班合计就表示连接成功。异常处理和审批在侧边栏的「异常与审批」中。
 
 ![AEOMS 首次连接界面，连接 WE-Time 按钮位于考勤异常工作台标题下方](docs/images/install-connect.jpg)
 
@@ -54,7 +50,7 @@ Edge 会从这个文件夹运行扩展。安装后可以删除 ZIP，**请勿移
 
 ### 需要更换连接时
 
-在同一个 Edge 配置文件中，从飞书打开所在组织的 WE-Time。当前支持的站点是 `feishu30.gaiaworkforce.com`，页面标题可能显示为 GaiaWorks Mobile。在地址栏找到下表中的两项，打开工作台右上角的「连接设置」，分别填入对应的值。
+在同一个 Edge 配置文件中，从飞书打开所在组织的 WE-Time。当前支持的站点是 `feishu30.gaiaworkforce.com`，页面标题可能显示为 GaiaWorks Mobile。在地址栏找到下表中的两项，打开侧边栏的「连接与更新」，分别填入对应的值。
 
 | 设置项 | WE-Time 地址参数 | 格式示例 |
 | --- | --- | --- |
@@ -63,13 +59,12 @@ Edge 会从这个文件夹运行扩展。安装后可以删除 ZIP，**请勿移
 
 只复制参数值。完整链接可能包含临时登录凭证，请勿转发，也不要填写应用密钥。如果找不到这两项，请向组织的飞书或考勤管理员确认。
 
-如果要保留改动，先点「保存设置」。看到「设置已保存」后，点左上角的「返回工作台」，按提示连接 WE-Time。
+填好后点「保存」，再点「连接 WE-Time」。
 
-![连接设置示例，左上角是「返回工作台」按钮，输入框内为示例值](docs/images/install-settings.png)
 
-### 外观与背景动效
+### 外观
 
-右上角的「外观」可切换「蓝光舰桥」「月面终端」和「极简」，切换时会保留当前页面和勾选项。下次打开工作台时会沿用上次的外观。
+「考勤与加班」界面左下角的「外观」可在跟随系统、浅色和深色之间切换。「异常与审批」工作台右上角的「外观」可切换「蓝光舰桥」「月面终端」和「极简」，切换时会保留当前页面和勾选项。下次打开工作台时会沿用上次的外观。
 
 在「极简」日历里，琥珀色文字标出考勤异常。请假单按状态显示，蓝色表示审核中，绿色表示已通过，灰色表示已撤销或已驳回。点单据标签可以查看详情。
 
@@ -126,138 +121,51 @@ Edge 会从这个文件夹运行扩展。安装后可以删除 ZIP，**请勿移
 
 A02 调休单会核对请假开始前一天和结束后一天。任一日期属于国务院办公厅公布的放假或调休休息日，整行标红并显示相邻假期的日期和名称。插件内置 2025 至 2027 年的放假安排。 [2025 年通知](https://www.gov.cn/zhengce/zhengceku/202411/content_6986383.htm) · [2026 年通知](https://www.gov.cn/zhengce/zhengceku/202511/content_7047091.htm) · [2027 年通知](https://www.gov.cn/zhengce/content/202611/content_7085101.htm)
 
+## 加班计算
+
+工作台读取 WE-Time「打卡记录」中的每次打卡，取当天最早和最晚一次计算。逐日明细读不到时，改用「考勤统计」的每日打卡汇总。
+
+| 情况 | 正常下班 | 加班起算 |
+| --- | --- | --- |
+| 8:30 及之前到岗 | 17:30 | 18:00 |
+| 8:30–9:00 到岗 | 19:00 | 19:00 |
+| 9:00 之后到岗 | 记为迟到，按上一行计算 | 19:00 |
+| 周末、节假日 | — | 按实际工作时长，剔除 12:00–13:00 午休和 17:30–18:30 晚饭 |
+
+- 8:30 之前的打卡一律按 8:30 计算，提早到岗不计入工时和加班。
+- 加班以 0.5 小时为单位向下取整，单日不足 0.5 小时不计。例如 18:47 离岗计 0.5 小时。
+- 5:00 之前的打卡算作前一天的下班，跨零点加班照常计算。
+- 当天还没下班时，按当前时间估算已加班时长，并显示距离加班起算的倒计时。
+- 以上数值都可在「加班规则」页修改，页面里的「加班试算」可以输入到岗和离岗时间直接看结果。
+- 本机计算仅供核对，实际加班以 WE-Time 官方核算为准。总览页会同时列出 WE-Time 官方统计供对照。
+
 ## 接入与验证
 
-插件通过飞书 SSO 登录，继续使用 WE-Time 管理的会话。计假时数、余额和审批规则由 WE-Time 校验。只有在发出提交请求前确认直连接口不可用时，工作台才会通过官方页面继续填写。提交结果不明时，工作台查询官方单据，避免重复提交。撤销结果以官方记录为准。
+插件通过飞书 SSO 登录，继续使用 WE-Time 管理的会话，只调用官方页面本身使用的只读接口读取打卡。计假时数、余额和审批规则由 WE-Time 校验。
 
-从本项目根目录运行 `node --test tests/*.test.mjs`。测试覆盖认证回跳、异常匹配、请假和补卡的提交与回查、撤销定位及逐条审批。
+看不到考勤数据时，到「连接与更新」点「运行诊断」，它会逐项列出设置、站点授权、WE-Time 标签页和各接口的结果。
+
+从本项目根目录运行 `node --test tests/*.test.mjs`（PowerShell 中请逐个传入文件路径）。测试覆盖加班计算、打卡解析、WE-Time 读取、认证回跳、异常匹配、请假和补卡的提交与回查、撤销定位、逐条审批和一键更新。
 
 ## 更新方式
 
-AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub，页面保持打开时每小时再查一次。发现新版后，版本号旁会亮起提示。
+AEOMS 旁的小版本号显示已安装版本，有新版时会亮起提示。扩展默认每 6 小时检查一次。
 
-在 Windows 和 macOS 的 Edge 解压版中，配置好本机更新助手后，点版本号即可下载新版、验证签名、解包替换原目录并重载。未启用一键更新时，点版本号会打开 ZIP 下载。也可以从发行页下载 ZIP，解压覆盖原目录，再到 `edge://extensions` 点「重新加载」。沿用原目录和原浏览器配置文件，可以继续使用已保存的连接设置。[GitHub 发行页](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases)
+首次使用一键更新：
 
-组织管理版可使用同一签名的 CRX 更新。若组织允许自托管，请将 CRX 和更新清单部署到企业 HTTPS 服务器，为 CRX 设置 `Content-Type: application/x-chrome-extension`，并将清单里的 `codebase` 指向该服务器。管理员可通过 Edge 组织策略指定更新清单地址。浏览器已准备好新版且工作台空闲时，点版本号可重新加载扩展。签名版和解压版的扩展 ID 可能不同。更换版本后，若原先用的是自定义连接，请先核对「连接设置」。[Microsoft 自托管指南](https://learn.microsoft.com/en-us/microsoft-edge/extensions/update/auto-update)
+1. 打开「连接与更新」，在「更新源」填写 GitHub 仓库（例如 `JiinGalaxy/LarkGaiaAttendnceException`）并保存。
+2. 点「选择扩展目录」，选中 Edge 加载的扩展文件夹（`edge://extensions` → 详细信息 → 加载位置），按提示允许读写。
+3. 以后有新版时点「立即更新」。扩展会下载发行版 ZIP，核对校验值，先备份将被覆盖的文件，再写入新文件并重新加载。
 
-版本检查只读取 GitHub 上的公开版本号，不上传飞书登录信息、租户配置或考勤数据。
+也可以点「从本地 ZIP 安装」，或在「备份」中回滚到上一版本。手动更新时，下载 ZIP 解压覆盖原目录，再到 `edge://extensions` 点「重新加载」。沿用原目录和原浏览器配置文件，可以继续使用已保存的设置。
 
-### 解压版一键更新
-
-**[下载更新助手 AEOMS-local-updater.zip][updater-zip]**
-
-如果已能点击版本号自动更新，**无需重复安装**。首次设置时，先按[安装与连接](#安装与连接)加载 AEOMS，再单独下载上面的更新助手。把 `AEOMS-local-updater.zip` 原样保存在「下载」文件夹，下面的命令会自动解压。
-
-每台电脑用当前系统账户安装一次，需要 Python 3.9 或更新版本。如果还在使用 beta 0.5.6 或更早版本，请先[下载新版扩展][extension-zip]，解压覆盖原目录，再到 `edge://extensions` 重新加载扩展。
-
-#### 1. 在 Edge 找到「详细信息」
-
-1. 打开平时使用 AEOMS 的 Microsoft Edge。新建标签页，点击顶部地址栏，输入 `edge://extensions`，按回车。也可以点右上角的拼图图标「扩展」，再点「管理扩展」。
-2. 在「我的扩展」页面打开左侧的「开发人员模式」。如果已开启，保持原样。
-3. 在「搜索已安装的扩展」里输入 `AEOMS`。找到「AEOMS 飞书盖亚考勤异常处理工具」，点这张卡片下方的 **「详细信息」**。
-
-![Edge 操作示意图。左图标出 AEOMS 卡片下方的「详细信息」，右图标出详情页里的「加载位置」和「ID」](docs/images/update-edge-details.png)
-
-#### 2. 复制扩展目录和 ID
-
-在「详细信息」页向下滚动到「来源」，找到「加载位置」和「ID」。把这两项分两行粘贴到 Windows「记事本」或 Mac「备忘录」里，安装时会依次用到。**请复制自己电脑上的值，图中仅为示例。**
-
-| 要记下的内容 | 在哪里复制 | 怎么确认 |
-| --- | --- | --- |
-| 第一行，扩展目录 | 复制「加载位置」后面的完整文件夹路径。Windows 上常以 `C:\` 或 `D:\` 开头，Mac 上常以 `/Users/` 开头。 | 打开这个文件夹就能看到 `manifest.json`。路径到文件夹名为止，请勿附上文件名，也不要选 ZIP 或更新助手目录。 |
-| 第二行，扩展 ID | 只复制「ID」后面的 32 个小写字母，不要带上 `ID` 标签或空格。 | 字母范围是 `a` 到 `p`。如果复制的内容以 `cli_` 开头，那是飞书应用 ID，请回到 Edge 扩展详情页重找。 |
-
-**Windows 路径显示不全时**，按 `Win + E` 打开文件资源管理器，找到当初加载的扩展文件夹。打开后确认能看到 `manifest.json`，按 `Alt + D` 选中地址栏，再按 `Ctrl + C` 复制完整路径。
-
-**Mac 路径显示不全时**，点程序坞里的「访达」，找到当初加载的扩展文件夹。单击选中这个文件夹，按 `⌥ Option + ⌘ Command + C` 复制完整路径，再按 `⌘ Command + V` 粘贴到备忘录。如果已经打开了这个文件夹，先按 `⌘ Command + ↑` 回到上一级。
-
-![Mac 操作示意图。左图是 Edge 中的「加载位置」和「ID」，右图是在访达中选中扩展文件夹并复制路径](docs/images/update-mac-folder.png)
-
-**找不到 ID 时**，返回「我的扩展」，确认「开发人员模式」已开启，再看 AEOMS 卡片上的「ID」。也可以从详情页地址 `edge://extensions/?id=…` 中复制 `?id=` 后的 32 个字母。[微软关于扩展 ID 的说明](https://learn.microsoft.com/zh-cn/microsoft-edge/extensions/developer-guide/native-messaging)
-
-#### 3. 安装更新助手
-
-只需执行自己电脑对应的步骤。 [Windows PowerShell](#windows-powershell) · [macOS 终端](#macos-终端)
-
-##### Windows PowerShell
-
-1. 按住键盘上带 Windows 徽标的键，再按 `R`。在弹出的「运行」窗口输入 `powershell`，按回车。也可以点「开始」，搜索并打开「Windows PowerShell」。用当前账户打开即可，无需管理员权限。[微软启动说明](https://learn.microsoft.com/zh-cn/powershell/scripting/windows-powershell/starting-windows-powershell?view=powershell-7.6)
-2. 看到类似 `PS C:\Users\你的用户名>` 的提示后，输入 `py -3 --version`，按回车。显示 Python 3.9 或更高版本就可以继续。若提示找不到 `py`，请看命令下方的排查说明。
-
-![Windows 操作示意图。按 Win 和 R 打开「运行」，输入 powershell，看到 PS 提示符后再运行安装命令](docs/images/update-powershell.png)
-
-3. 点击下方代码框右上角的复制按钮，或从 `& {` 一直选到最后一行的 `}` 并复制。在 PowerShell 窗口按 `Ctrl + V` 粘贴，按回车。**不用切换目录，命令默认从当前用户的 `Downloads` 文件夹读取助手 ZIP。**
-4. 看到「粘贴 Edge 显示的 AEOMS 扩展目录」时，粘贴记事本第一行的路径，按回车。
-5. 看到「粘贴 32 位扩展 ID」时，粘贴记事本第二行的 ID，按回车。看到「AEOMS 本机更新助手已安装」后，回到工作台，按下文的「在工作台启用一键更新」操作。
-
-```powershell
-& {
-    $zip = "$HOME\Downloads\AEOMS-local-updater.zip"
-    if (-not (Test-Path -LiteralPath $zip -PathType Leaf)) {
-        throw "请先下载更新助手，或修改 ZIP 路径。未找到文件 $zip"
-    }
-    $helper = Join-Path (Split-Path -LiteralPath $zip) "AEOMS-local-updater"
-    Expand-Archive -LiteralPath $zip -DestinationPath $helper -Force -ErrorAction Stop
-    $extension = (Read-Host "粘贴 Edge 显示的 AEOMS 扩展目录").Trim().Trim('"')
-    $extensionId = (Read-Host "粘贴 32 位扩展 ID").Trim()
-    py -3 "$helper\tools\aeoms_local_update.py" install --extension-directory $extension --extension-id $extensionId
-}
-```
-
-扩展目录应位于本机磁盘，并允许当前 Windows 账户写入。遇到以下提示时，可以这样处理。
-
-- **找不到 ZIP**。检查文件名和保存位置，把 `$zip` 改成助手 ZIP 的完整路径。
-- **`can't open file ...\tools\aeoms_local_update.py`**。Python 没找到安装脚本。确认已下载更新助手，再运行上面的整段命令。
-- **找不到 `py` 命令**。运行 `python --version`。如果显示 Python 3.9 或更高版本，把安装命令最后的 `py -3` 换成 `python`。两个命令都不可用时，请先[安装 Python](https://www.python.org/downloads/windows/)，再重新打开 PowerShell。
-- **目录与 Edge 显示的扩展 ID 不一致**。回到同一张 AEOMS 卡片的「详细信息」，重新复制路径和 ID。移动扩展文件夹后 ID 可能会变。
-
-##### macOS 终端
-
-1. 同时按 `⌘ Command + 空格` 打开「聚焦」，输入「终端」或 `Terminal`，按回车。也可以打开「访达」，从菜单栏选「前往」→「实用工具」，双击「终端」。[苹果官方操作说明](https://support.apple.com/zh-cn/guide/terminal/apd5265185d-f365-44cb-8b09-71a064a42125/mac)
-2. 看到末尾带 `%` 或 `$` 的提示符后，输入 `python3 --version`，按回车。显示 Python 3.9 或更高版本即可继续。
-
-![Mac 操作示意图。按 Command 和空格键搜索「终端」，粘贴命令后依次输入扩展目录和 ID](docs/images/update-mac-terminal.png)
-
-3. 点击下方代码框右上角的复制按钮，或从第一行的 `(` 复制到最后一行的 `)`。回到「终端」，按 `⌘ Command + V` 粘贴，按回车。**不用切换目录，也不用输入管理员密码。**
-4. 看到「粘贴 Edge 显示的 AEOMS 扩展目录」时，粘贴备忘录第一行的完整路径，按回车。路径里有空格也可以直接粘贴，无需加引号。
-5. 看到「粘贴 32 位扩展 ID」时，粘贴备忘录第二行的 ID，按回车。看到「AEOMS 本机更新助手已安装」后，回到工作台，按下文的「在工作台启用一键更新」操作。
-
-```sh
-(
-    zip="$HOME/Downloads/AEOMS-local-updater.zip"
-    helper="$HOME/Downloads/AEOMS-local-updater"
-    if [ -f "$zip" ]; then
-        /usr/bin/unzip -qo "$zip" -d "$helper" || exit 1
-    elif [ ! -f "$helper/tools/aeoms_local_update.py" ]; then
-        echo "请先把 AEOMS-local-updater.zip 下载到「下载」文件夹。"
-        exit 1
-    fi
-    printf '粘贴 Edge 显示的 AEOMS 扩展目录，然后按回车：'
-    IFS= read -r extension || exit 1
-    printf '粘贴 32 位扩展 ID，然后按回车：'
-    IFS= read -r extension_id || exit 1
-    python3 "$helper/tools/aeoms_local_update.py" install --extension-directory "$extension" --extension-id "$extension_id"
-)
-```
-
-- **找不到更新助手**。在「访达」按 `⌥ Option + ⌘ Command + L` 打开「下载」，检查文件名。若浏览器已自动解压，保留其中含有 `tools` 的 `AEOMS-local-updater` 文件夹即可。
-- **找不到 `python3` 或版本过低**。请先[安装 macOS 版 Python](https://www.python.org/downloads/macos/)，重新打开「终端」后再检查版本。
-- **目录与 Edge 显示的扩展 ID 不一致**。按第 2 步用「访达」复制完整路径，再核对同一张卡片上的 ID。请勿直接拖入文件夹，终端可能给空格加上额外的反斜杠。
-
-上面的命令适用于 Edge 稳定版。使用 Edge Beta、Dev 或 Canary 时，在 `python3` 那一行的末尾分别加上 ` --channel beta`、` --channel dev` 或 ` --channel canary`，保留最后一行的右括号。
-
-#### 4. 在工作台启用一键更新
-
-1. 终端提示「AEOMS 本机更新助手已安装」后，回到 AEOMS 工作台，点击右上角的「连接设置」。
-2. 在页面下方点「启用一键更新」，按 Edge 提示允许连接。看到「更新助手已连接」就设置好了。
-3. 点击左上角的「返回工作台」。以后有新版时，点击 AEOMS 旁的版本号即可更新。助手只会替换已绑定目录中的扩展文件。
+版本检查只读取 GitHub 上的公开发行信息，不上传飞书登录信息、租户配置或考勤数据。
 
 ### 维护者发布
 
-**每次更新都要把 README.md 和代码一起提交。** 如果操作步骤或界面有变化，请同步修改对应的说明和配图。
+**每次更新都要把 README.md 和代码一起提交。**
 
-1. 修改 `manifest.json` 的 `version` 和 `version_name`，再更新文首的 `## 本次更新（版本显示名）`。括号中填入完整的 `version_name`，下方用短横线列出本版改动。运行测试后提交。版本不符或缺少更新条目时，打包脚本会在签名前停止。
-2. 使用保存在仓库之外的同一把发行签名私钥运行 `python3 tools/package_release.py --signing-key /安全目录/发行签名.pem --output-dir dist --tag v版本号`。
-3. 在 GitHub 创建对应版本的 Release，上传扩展 ZIP、CRX 和 `AEOMS-local-updater.zip`。更新助手 ZIP 应保留 `tools/` 目录及安装脚本、校验模块和打包模块。
-4. 每次发布新版，**Release label 选 Latest，保持 Pre-release 未选中**。如果页面只提供 None 和 Pre-release，选 None 并勾选「Set as the latest release」。即使插件的显示版本带有 beta，也按此规则发布。
-5. 发布后打开 [Latest](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/latest)，确认跳转到本次标签，并在[最新发行信息](https://api.github.com/repos/JiinGalaxy/LarkGaiaAttendnceException/releases/latest)中核对 `prerelease` 为 `false`。下载附件并核对校验值后，同步更新 README 文首的版本号和 `[extension-zip]`、`[updater-zip]` 两个下载地址，再将 `version.json` 和 `update.xml` 更新到主分支的 `releases/` 目录。请勿把签名私钥、个人登录信息或真实考勤数据提交到 GitHub。
+1. 修改 `manifest.json` 的 `version` 和 `version_name`，更新文首的「本次更新」。运行测试后提交。
+2. 运行 `node tools/release.mjs --notes "本次更新说明"`，在 `dist/` 生成 `AEOMS-v版本号.zip` 和 `version.json`，并打印 sha256。
+3. 在 GitHub 创建标签为 `v版本号` 的 Release，上传 ZIP，并在 Release 说明中写一行 `sha256: <打印的值>`，扩展会据此校验下载。
+4. Release label 选 Latest，保持 Pre-release 未选中。请勿把个人登录信息或真实考勤数据提交到 GitHub。

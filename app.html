@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AEOMS 考勤与加班</title>
+  <link rel="icon" href="icons/calendar-32.png">
+  <link rel="stylesheet" href="src/ui/app.css">
+  <script type="module" src="src/ui/app.mjs"></script>
+</head>
+<body data-theme="auto">
+  <div class="shell">
+    <aside class="sidebar" aria-label="主导航">
+      <div class="brand">
+        <img src="icons/calendar-48.png" width="32" height="32" alt="">
+        <div>
+          <strong>AEOMS</strong>
+          <button id="version-chip" class="version-chip" type="button">v—</button>
+        </div>
+      </div>
+      <nav class="nav" id="nav">
+        <a href="#overview" data-view="overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h7V4H4zm9 7h7v-9h-7zM4 20h7v-5H4zm9-11h7V4h-7z"/></svg>总览</a>
+        <a href="#calendar" data-view="calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2v2H4v16h16V4h-3V2h-2v2H9V2zm-1 7h12v9H6z"/></svg>加班日历</a>
+        <a href="#details" data-view="details"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v2H4zm0 6h16v2H4zm0 6h16v2H4z"/></svg>每日明细</a>
+        <a href="#rules" data-view="rules"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.9 3-2-.4a7 7 0 0 0-.7-1.7l1.2-1.7-1.6-1.6-1.7 1.2a7 7 0 0 0-1.7-.7L14 4h-2.2l-.4 2a7 7 0 0 0-1.7.7L8 5.6 6.4 7.2l1.2 1.7a7 7 0 0 0-.7 1.7l-2 .4v2.2l2 .4c.2.6.4 1.2.7 1.7l-1.2 1.7 1.6 1.6 1.7-1.2c.5.3 1.1.5 1.7.7l.4 2H14l.4-2c.6-.2 1.2-.4 1.7-.7l1.7 1.2 1.6-1.6-1.2-1.7c.3-.5.5-1.1.7-1.7l2-.4z"/></svg>加班规则</a>
+        <a href="dashboard.html" class="nav-external"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h9l5 5v11H5zm8 1v5h5M8 14h8v2H8zm0-3h4v2H8z"/></svg>异常与审批</a>
+        <a href="#settings" data-view="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1" stroke="currentColor" stroke-width="2" fill="none"/></svg>连接与更新</a>
+      </nav>
+      <div class="sidebar-foot">
+        <button id="theme-toggle" class="btn btn-ghost small" type="button" title="切换深浅色">🌓 外观</button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <div class="topbar-title">
+          <h1 id="view-title">总览</h1>
+          <p id="profile-line" class="muted small"></p>
+        </div>
+        <div class="topbar-actions">
+          <label class="period-picker">
+            <span class="sr-only">考勤周期</span>
+            <select id="period-select" class="select" aria-label="考勤周期"></select>
+          </label>
+          <span id="connection" class="badge" data-state="idle">未连接</span>
+          <button id="connect" class="btn btn-primary" type="button">连接 WE-Time</button>
+          <button id="refresh" class="btn" type="button" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="icon"><path d="M17.7 6.3A8 8 0 1 0 20 12h-2a6 6 0 1 1-1.8-4.2L13 11h7V4z"/></svg>刷新
+          </button>
+        </div>
+      </header>
+
+      <div id="progress-strip" class="progress-strip" hidden><div id="progress-bar"></div></div>
+      <div id="banner" class="banner" role="status" hidden></div>
+
+      <main id="views">
+        <section id="view-overview" class="view" data-title="总览">
+          <div id="empty-state" class="empty-state card" hidden>
+            <div class="empty-art" aria-hidden="true">⏱</div>
+            <h2>连接 WE-Time，自动算出你的加班</h2>
+            <p class="muted">工作台通过飞书登录读取你本人的打卡记录，按公司规则计算每天的加班时长。数据只保存在本机浏览器。</p>
+            <ol class="steps">
+              <li>点右上角「连接 WE-Time」，按提示允许访问 feishu30.gaiaworkforce.com。</li>
+              <li>若未登录，会在后台打开飞书登录页，用自己的账号登录即可。</li>
+              <li>登录后自动读取本考勤周期的打卡并计算加班。</li>
+            </ol>
+            <button class="btn btn-primary" type="button" data-action="connect">连接 WE-Time</button>
+          </div>
+          <div id="overview-content" hidden>
+            <div class="kpi-grid" id="kpis"></div>
+            <div class="grid-2">
+              <article class="card">
+                <header class="card-header"><h2 class="card-title">今天</h2><span id="today-badge" class="badge"></span></header>
+                <div class="card-body" id="today-card"></div>
+              </article>
+              <article class="card">
+                <header class="card-header"><h2 class="card-title">每周加班</h2><span class="muted small">小时</span></header>
+                <div class="card-body" id="week-chart"></div>
+              </article>
+            </div>
+            <div class="grid-2">
+              <article class="card">
+                <header class="card-header"><h2 class="card-title">每日加班趋势</h2></header>
+                <div class="card-body" id="trend-chart"></div>
+              </article>
+              <article class="card">
+                <header class="card-header"><h2 class="card-title">出勤习惯</h2></header>
+                <div class="card-body" id="habits"></div>
+              </article>
+            </div>
+            <article class="card" id="official-card" hidden>
+              <header class="card-header"><h2 class="card-title">WE-Time 官方统计</h2><span class="muted small">以官方核算为准，可与本机计算对照</span></header>
+              <div class="card-body"><dl class="kv" id="official-stats"></dl></div>
+            </article>
+          </div>
+        </section>
+
+        <section id="view-calendar" class="view" data-title="加班日历" hidden>
+          <article class="card">
+            <header class="card-header">
+              <h2 class="card-title" id="calendar-title">日历</h2>
+              <div class="legend small">
+                <span><i class="dot dot-ot1"></i>&lt;1h</span><span><i class="dot dot-ot2"></i>1–3h</span><span><i class="dot dot-ot3"></i>&gt;3h</span>
+                <span><i class="dot dot-rest"></i>休息日</span><span><i class="dot dot-warn"></i>异常</span>
+              </div>
+            </header>
+            <div class="card-body">
+              <div class="calendar" id="calendar-grid" role="grid" aria-labelledby="calendar-title"></div>
+            </div>
+          </article>
+        </section>
+
+        <section id="view-details" class="view" data-title="每日明细" hidden>
+          <article class="card">
+            <header class="card-header">
+              <div class="row-wrap">
+                <div class="segmented" role="radiogroup" aria-label="筛选">
+                  <button type="button" data-filter="all" aria-pressed="true">全部</button>
+                  <button type="button" data-filter="overtime" aria-pressed="false">有加班</button>
+                  <button type="button" data-filter="issues" aria-pressed="false">异常</button>
+                  <button type="button" data-filter="rest" aria-pressed="false">休息日</button>
+                </div>
+              </div>
+              <div class="row-wrap">
+                <button id="export-csv" class="btn" type="button">导出 CSV</button>
+                <button id="copy-summary" class="btn btn-ghost" type="button">复制汇总</button>
+              </div>
+            </header>
+            <div class="table-wrap">
+              <table class="table" id="detail-table">
+                <thead><tr>
+                  <th scope="col">日期</th><th scope="col">类型</th><th scope="col">上班</th><th scope="col">下班</th>
+                  <th scope="col">班次 / 起算</th><th scope="col" class="num">在岗</th><th scope="col" class="num">加班</th>
+                  <th scope="col">状态</th><th scope="col" class="timeline-col">时间轴</th>
+                </tr></thead>
+                <tbody id="detail-rows"></tbody>
+                <tfoot id="detail-foot"></tfoot>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <section id="view-rules" class="view" data-title="加班规则" hidden>
+          <div class="grid-2 rules-layout">
+            <article class="card">
+              <header class="card-header"><h2 class="card-title">计算规则</h2><span id="rules-status" class="muted small" role="status"></span></header>
+              <div class="card-body stack" id="rules-editor"></div>
+            </article>
+            <div class="stack">
+              <article class="card">
+                <header class="card-header"><h2 class="card-title">规则说明</h2></header>
+                <div class="card-body"><ul class="rule-list" id="rule-summary"></ul></div>
+              </article>
+              <article class="card">
+                <header class="card-header"><h2 class="card-title">加班试算</h2></header>
+                <div class="card-body stack" id="calculator"></div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <section id="view-settings" class="view" data-title="连接与更新" hidden>
+          <div class="grid-2">
+            <article class="card">
+              <header class="card-header"><h2 class="card-title">WE-Time 连接</h2></header>
+              <form class="card-body stack" id="tenant-form">
+                <p class="muted small">固德威员工保持默认值即可。其他组织请从 WE-Time 地址栏的 <code>companyCode</code> 和 <code>appid</code> 参数复制。</p>
+                <label class="field"><span class="field-label">企业代码</span><input class="input" id="company-code" autocomplete="off" required pattern="[A-Za-z0-9_-]{1,64}"></label>
+                <label class="field"><span class="field-label">飞书应用 ID</span><input class="input" id="app-id" autocomplete="off" required pattern="cli_[A-Za-z0-9]{6,64}"></label>
+                <div class="row"><button class="btn btn-primary" type="submit">保存</button><span id="tenant-status" class="muted small" role="status"></span></div>
+              </form>
+            </article>
+            <article class="card">
+              <header class="card-header"><h2 class="card-title">诊断</h2></header>
+              <div class="card-body stack">
+                <p class="muted small">看不到考勤数据时，点「运行诊断」逐项检查授权、登录页面和接口。</p>
+                <div class="row"><button id="run-diagnostics" class="btn" type="button">运行诊断</button><button id="clear-cache" class="btn btn-ghost" type="button">清除本机缓存</button></div>
+                <ul id="diagnostics" class="checklist"></ul>
+              </div>
+            </article>
+          </div>
+          <div id="updater-panel"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <dialog id="day-dialog" class="drawer" aria-labelledby="day-title">
+    <form method="dialog" class="drawer-inner">
+      <header class="drawer-head">
+        <div><h2 id="day-title"></h2><p id="day-subtitle" class="muted small"></p></div>
+        <button class="btn btn-ghost" value="close" aria-label="关闭">✕</button>
+      </header>
+      <div id="day-body" class="stack"></div>
+    </form>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

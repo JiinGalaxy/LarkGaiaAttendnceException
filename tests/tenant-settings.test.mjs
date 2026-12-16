@@ -11,28 +11,15 @@ function useStorage(t, entries) {
   t.after(() => { delete globalThis.chrome; });
 }
 
-test('connection settings show the bundled identifiers before any save and allow a local override', async t => {
+test('the bundled tenant applies before any save and a local override is stored', async t => {
   const entries = {};
   useStorage(t, entries);
-  let submit;
-  const elements = {
-    'tenant-form': { addEventListener(type, fn) { if (type === 'submit') submit = fn; } },
-    'company-code': { value: '' }, 'app-id': { value: '' }, message: {},
-  };
-  globalThis.document = { getElementById: id => elements[id] };
-  t.after(() => { delete globalThis.document; });
-  await import('../options.mjs');
-  assert.equal(elements['company-code'].value, 'goodwe');
-  assert.equal(elements['app-id'].value, 'cli_a6c86b7482e1900c');
+  assert.deepEqual(await getTenantSettings(), { companyCode: 'goodwe', appId: 'cli_a6c86b7482e1900c' });
   assert.deepEqual(entries, {});
-  elements['company-code'].value = ' ' + tenant.companyCode + ' ';
-  elements['app-id'].value = tenant.appId;
-  await submit({ preventDefault() {} });
+  assert.equal(await saveTenantSettings({ companyCode: ' ' + tenant.companyCode + ' ', appId: tenant.appId }), true);
   assert.deepEqual(await getTenantSettings(), tenant);
   assert.deepEqual(entries, { weTimeTenant: tenant });
-  assert.match(elements.message.textContent, /返回工作台/);
 });
-
 test('upgrades keep the saved tenant and reject attempts to save incomplete settings', async t => {
   useStorage(t, { weTimeTenant: tenant });
   assert.deepEqual(await getTenantSettings(), tenant);
