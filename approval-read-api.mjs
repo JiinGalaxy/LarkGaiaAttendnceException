@@ -176,9 +176,9 @@ function approvalItem(row, target) {
     ...(reason ? { reason } : {}), ...(description ? { description } : {}), ...(summary ? { summary } : {}) };
 }
 
-async function readApprovalDetail(read, item) {
+async function readApprovalDetail(read, item, op = 'approval-detail') {
   const { formType, processId, workItemId } = item.native;
-  const result = await read({ op: 'approval-detail', formType, processId, workItemId });
+  const result = await read({ op, formType, processId, workItemId });
   const form = result?.ok === true && result.data?.formDetail;
   if (!form || (form.ProcessId && id(form.ProcessId) !== processId) ||
       (form.WorkItemId && id(form.WorkItemId) !== workItemId) || (form.formType && form.formType !== formType)) {
@@ -309,4 +309,72 @@ export async function readApprovalResultApi(request, target, { decision = 'agree
     for (const key of other.taskIds) signed.add(key);
   }
   return { ...queue, [resultKey]: signed.size === expected.size };
+}
+
+// Signed history belongs to the current approver. The process may still be active downstream.
+function signedTime(row) {
+  const value = row.ApproveDTM || row.SignDTM || row.SignedDTM || row.AuditDTM || row.ApproveTime;
+  if (/^\d{13}$/.test(text(value))) return new Date(Number(value));
+  if (/^\d{4}-\d{2}-\d{2}/.test(text(value))) return new Date(text(value).replace(' ', 'T').replace(/^(\d{4}-\d{2}-\d{2})$/, '$1T00:00'));
+}
+
+function historyItem(row, target) {
+  const item = approvalItem(row, target);
+  if (item) return item;
+  const entry = row.List?.[0]?.Detail?.[0] ?? row;
+  const names = { [leaveType]: '请假', [exceptionType]: '补卡', [cancelType]: '销假' };
+  return {
+    native: target, applicant: text(row.EmpName || row.List?.[0]?.EmpName || entry.EmpName || row.CreateEmpName),
+    title: text(row.localizedTitle || row.FormTypeName) || names[row.formType] || row.formType,
+    period: text(entry.ExceptionDate) || leavePeriod(row) || period(row.BeginDate, row.BeginTime, row.EndDate, row.EndTime),
+    description: row.formType === cancelType ? raw(row.Remark) :
+      row.formType === exceptionType || row.newWorkflow || row.IsShowReasonDetail === 'Y' ? raw(entry.ReasonDetail) : '',
+  };
+}
+
+export async function readMonthlyApprovals(request, { deadline = Date.now() + 35_000, now = new Date() } = {}) {
+  const read = approvalsRead(request, deadline);
+  const types = await read({ op: 'approval-types' });
+  if (!types?.ok || !Array.isArray(types.data) || !types.data.length) return types?.error ? types : unavailable();
+  const lists = await Promise.all(['monthly-approved', 'monthly-rejected'].map(op =>
+    collect(read, op, types.data, { includeOtherTypes: true })));
+  const seen = new Set();
+  const items = [];
+  const details = [];
+  for (const [index, list] of lists.entries()) {
+    if (list.error) return list;
+    for (const row of list.rows) {
+      const time = signedTime(row);
+      if (Number.isFinite(time?.getTime()) &&
+          (time.getFullYear() !== now.getFullYear() || time.getMonth() !== now.getMonth())) continue;
+      const key = JSON.stringify([row.formType, id(row.ProcessId), id(row.WorkItemId)]);
+      if (seen.has(key)) return unavailable();
+      seen.add(key);
+      const target = { formType: row.formType, processId: id(row.ProcessId), workItemId: id(row.WorkItemId) };
+      const item = historyItem(row, target);
+      item.decision = index === 0 ? 'agree' : 'reject';
+      item.signedAt = time?.getTime() || 0;
+      items.push(item);
+      const clock = row.formType === exceptionType && dayPattern.test(item.period);
+      const notes = missingNotes(row, item);
+      if (clock) {
+        readExceptionClock({ data: [row.List?.[0]?.Detail?.[0] ?? row] }, item);
+        if (item.exceptionTime) continue;
+      }
+      if (clock || notes) details.push({ item, clock, notes });
+    }
+  }
+  let incomplete = false;
+  for (let i = 0; i < details.length; i += 4) {
+    const results = await Promise.all(details.slice(i, i + 4).map(async ({ item, clock, notes }) => {
+      const result = await readApprovalDetail(read, item, 'monthly-detail');
+      if (result.error) return result;
+      return clock ? readExceptionClock(result.form, item) : readApprovalNotes(result.form, item, notes);
+    }));
+    const stopped = results.find(result => stopCodes.includes(result?.error));
+    if (stopped) return stopped;
+    if (results.some(result => result?.error)) incomplete = true;
+    if (Date.now() >= deadline) { incomplete = true; break; }
+  }
+  return { items: items.sort((a, b) => b.signedAt - a.signedAt), incomplete };
 }

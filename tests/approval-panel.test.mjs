@@ -1425,3 +1425,31 @@ test('a native approval timeout during preflight reports not submitted', async t
   assert.doesNotMatch(approvalStatus(workbench), /待核实 1 张/);
   assert.equal(workbench.element('refresh-approvals').disabled, false);
 });
+
+test('processed tab merges signed pages without actions, excludes last month and reads the punch clock', async t => {
+  const formType = 'ExceptionHandlingprocess';
+  const punch = { formType, ProcessId: 'P1', WorkItemId: 'W1', EmpName: '测试申请人',
+    ExceptionName: '迟到', localizedTitle: '异常申请单', ExceptionDate: '2025-12-30', ApplyDTM: '2025-12-31',
+    ApproveState: 'ACTIVE', ReasonDetail: '漏打卡补卡' };
+  const workbench = fixture(t, { approvalRead({ op, page }) {
+    if (op === 'approval-types') return { ok: true, data: [formType] };
+    if (op === 'monthly-detail') return { ok: true, data: { formDetail: { data: [{ ...punch, ModifiedPunchTime: '09:00' }] } } };
+    if (op === 'monthly-approved') return { ok: true, data: { count: 2, detail: [page === 1 ? punch :
+      { ...punch, WorkItemId: 'W2', ApproveDTM: '2000-01-01 08:00' }] } };
+    if (op === 'monthly-rejected') return { ok: true, data: { count: 1, detail: [
+      { ...punch, WorkItemId: 'W3', ApproveState: 'REJECT', ModifiedPunchTime: '18:00' }] } };
+    return { ok: true, data: { count: 0, detail: [] } };
+  } });
+  await workbench.element('processed-tab').emit('click');
+  const rows = workbench.element('processed-rows').children;
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows[0].children.map(cell => cell.textContent),
+    ['测试申请人', '异常申请单 - 迟到', '2025-12-30 09:00', '漏打卡补卡', '通过']);
+  assert.equal(rows[1].children[4].textContent, '驳回');
+  assert.equal(rows[1].children[2].textContent, '2025-12-30 18:00');
+  assert.equal(workbench.element('pending-panel').hidden, true);
+  await workbench.element('pending-tab').emit('click');
+  assert.equal(workbench.element('processed-panel').hidden, true);
+  assert.equal(workbench.element('processed-rows').children.length, 0);
+  assert.equal(workbench.writes, 0);
+});

@@ -173,41 +173,65 @@
     </section>
     <section id="approval-panel" role="tabpanel" aria-labelledby="approval-tab" hidden>
       <div class="pane-heading">
-        <h2>待我审核</h2>
+        <div class="approval-tabs" role="tablist" aria-label="审核状态">
+          <button id="pending-tab" type="button" role="tab" aria-controls="pending-panel" aria-selected="true">待处理</button>
+          <button id="processed-tab" type="button" role="tab" aria-controls="processed-panel" aria-selected="false" tabindex="-1">已处理</button>
+        </div>
         <button id="refresh-approvals" class="button secondary" type="button">刷新待办</button>
       </div>
       <p id="approval-notice" class="notice" role="status" hidden></p>
-      <section id="approval-queue" class="panel leave-queue" aria-labelledby="approval-queue-status" hidden>
-        <div class="leave-queue-summary">
-          <h2><span id="approval-queue-status" role="status"></span></h2>
-          <p id="approval-queue-detail" class="muted" hidden></p>
-        </div>
-        <ul id="approval-results" class="leave-progress-entries" role="list" aria-label="审批单据处理进度" tabindex="0" hidden></ul>
-      </section>
-      <div id="approval-records" class="panel" hidden>
-        <div class="approval-toolbar">
-          <label><input id="approval-select-all" type="checkbox"> 全选</label>
-          <p id="approval-count" class="muted" role="status"></p>
-          <div class="actions">
-            <button id="approval-agree" class="button primary" type="button" disabled>批量同意</button>
-            <button id="approval-reject" class="button secondary" type="button" disabled>批量驳回</button>
+      <div id="pending-panel" role="tabpanel" aria-labelledby="pending-tab">
+        <section id="approval-queue" class="panel leave-queue" aria-labelledby="approval-queue-status" hidden>
+          <div class="leave-queue-summary">
+            <h2><span id="approval-queue-status" role="status"></span></h2>
+            <p id="approval-queue-detail" class="muted" hidden></p>
+          </div>
+          <ul id="approval-results" class="leave-progress-entries" role="list" aria-label="审批单据处理进度" tabindex="0" hidden></ul>
+        </section>
+        <div id="approval-records" class="panel" hidden>
+          <div class="approval-toolbar">
+            <label><input id="approval-select-all" type="checkbox"> 全选</label>
+            <p id="approval-count" class="muted" role="status"></p>
+            <div class="actions">
+              <button id="approval-agree" class="button primary" type="button" disabled>批量同意</button>
+              <button id="approval-reject" class="button secondary" type="button" disabled>批量驳回</button>
+            </div>
+          </div>
+          <div class="table-scroll" role="region" aria-label="待审核单据" tabindex="0">
+            <table class="approval-table">
+              <thead>
+                <tr>
+                  <th scope="col">选择</th>
+                  <th scope="col">单据</th>
+                  <th scope="col">申请人</th>
+                  <th scope="col">时间 / 时段</th>
+                  <th scope="col">请假原因</th>
+                  <th scope="col">详细描述</th>
+                  <th scope="col">操作</th>
+                </tr>
+              </thead>
+              <tbody id="approval-rows"></tbody>
+            </table>
           </div>
         </div>
-        <div class="table-scroll" role="region" aria-label="待审核单据" tabindex="0">
-          <table class="approval-table">
-            <thead>
-              <tr>
-                <th scope="col">选择</th>
-                <th scope="col">单据</th>
-                <th scope="col">申请人</th>
-                <th scope="col">时间 / 时段</th>
-                <th scope="col">请假原因</th>
-                <th scope="col">详细描述</th>
-                <th scope="col">操作</th>
-              </tr>
-            </thead>
-            <tbody id="approval-rows"></tbody>
-          </table>
+      </div>
+      <div id="processed-panel" role="tabpanel" aria-labelledby="processed-tab" hidden>
+        <p id="processed-count" class="muted" role="status"></p>
+        <div id="processed-records" class="panel" hidden>
+          <div class="table-scroll" role="region" aria-label="本月已处理单据" tabindex="0">
+            <table class="processed-table">
+              <thead>
+                <tr>
+                  <th scope="col">姓名</th>
+                  <th scope="col">申请类型</th>
+                  <th scope="col">时间 / 时段</th>
+                  <th scope="col">描述</th>
+                  <th scope="col">我的审批结果</th>
+                </tr>
+              </thead>
+              <tbody id="processed-rows"></tbody>
+            </table>
+          </div>
         </div>
       </div>
     </section>

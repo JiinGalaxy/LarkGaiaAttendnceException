@@ -233,3 +233,20 @@ test('does not publish a completed read from a changed route or another signed-i
   const switched = fixture({ [pending]: ({ config }) => { config.userInfo.PersonID = 'another'; return { count: 0 }; } });
   assert.equal((await switched.call({ op: 'approval-pending', ...pageOne })).error, 'LOGIN_REQUIRED');
 });
+
+test('monthly history uses the calendar month, signed status filters and history detail source', async () => {
+  const site = fixture({ [history]: '', [detail]: { formDetail: {} } });
+  for (const op of ['monthly-approved', 'monthly-rejected']) {
+    await site.call({ op, ...pageOne });
+  }
+  await site.call({ op: 'monthly-detail', formType: exception, processId: 'P', workItemId: 'W' });
+  assert.deepEqual(site.calls.slice(0, 2).map(c => c.params.formStatus), ['Completed', 'Reject']);
+  for (const { params } of site.calls.slice(0, 2)) {
+    assert.deepEqual(params.dateRange, ['2026-01-01', '2026-01-31']);
+    assert.equal(params.startDate, '2026-01-01');
+    assert.equal(params.endDate, '2026-01-31');
+    assert.equal(params.IsApplyDate, false);
+    assert.equal(params.monthIndex, 0);
+  }
+  assert.equal(site.calls[2].params.RequestSource, 2);
+});

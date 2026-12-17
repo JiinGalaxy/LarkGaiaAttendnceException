@@ -13,6 +13,9 @@ export async function approvalReadRequest(command, configuredCompanyCode) {
     'CLeaveQuatoApplicationForm', 'CInOutCompanyApplyForm', 'CPROCESSXXRCQSQFORM'];
   const keysByOperation = {
     'approval-types': [],
+    'monthly-approved': ['formTypes', 'page', 'latestDateTime'],
+    'monthly-rejected': ['formTypes', 'page', 'latestDateTime'],
+    'monthly-detail': ['formType', 'processId', 'workItemId'],
     'approval-pending': ['formTypes', 'page', 'latestDateTime'],
     'approval-history': ['formTypes', 'page', 'latestDateTime'],
     'approval-rejection-history': ['formTypes', 'page', 'latestDateTime'],
@@ -75,11 +78,12 @@ export async function approvalReadRequest(command, configuredCompanyCode) {
     return client;
   }
 
+  const monthly = op === 'monthly-approved' || op === 'monthly-rejected';
   function dateWindow() {
     const today = new Date();
     const localDate = day => [day.getFullYear(), String(day.getMonth() + 1).padStart(2, '0'),
       String(day.getDate()).padStart(2, '0')].join('-');
-    return { startDate: localDate(new Date(today.getFullYear(), today.getMonth() - 1, 1)),
+    return { startDate: localDate(new Date(today.getFullYear(), today.getMonth() - (monthly ? 0 : 1), 1)),
       endDate: localDate(new Date(today.getFullYear(), today.getMonth() + 1, 0)) };
   }
 
@@ -108,6 +112,7 @@ export async function approvalReadRequest(command, configuredCompanyCode) {
     const isNew = workflow.some(form => form.FormType === type && form.IsUseNewWorkflow);
     const item = pick(row, identityFields);
     item.newWorkflow = isNew;
+    if (monthly) Object.assign(item, pick(row, ['ApproveDTM', 'SignDTM', 'SignedDTM', 'AuditDTM', 'ApproveTime', 'FormTypeName']));
     if (!Object.hasOwn(titleKeys, type)) return item;
     Object.assign(item, pick(row, commonFields));
     const title = localized(i18n, titleKeys[type]);
@@ -188,14 +193,14 @@ export async function approvalReadRequest(command, configuredCompanyCode) {
       if (Array.isArray(result) && result.every(form => typeCode(form?.Type))) {
         data = [...new Set([...result.map(form => form.Type).filter(type => type !== excludedType), 'Others'])];
       }
-    } else if (op === 'approval-detail') {
+    } else if (op === 'approval-detail' || op === 'monthly-detail') {
       const { formType, processId, workItemId } = command;
       if (!Object.hasOwn(titleKeys, formType) || !identity(processId) || !identity(workItemId)) return unavailable();
       const isNew = workflow.some(form => form.FormType === formType && form.IsUseNewWorkflow);
       const cancelled = formType === cancellation;
       const cancellationConfig = cancelled ? pick(config, ['appVersion', 'companyCode']) : {};
       const result = await read('post', cancelled ? '/History/GetEmployeeLeaveDecline' : '/v5.2/History/GetMyFormDetailInfo', {
-        ...flags, formType, processId, workItemId, RequestSource: 1, IsUseNewWorkflow: isNew,
+        ...flags, formType, processId, workItemId, RequestSource: op === 'monthly-detail' ? 2 : 1, IsUseNewWorkflow: isNew,
         isNewCancelForm: true, isOpenGetClassName: true, IsSplitOTAccrual: true, IsInvokeWorkflow: isNew, ...cancellationConfig,
       });
       data = projectDetail(result, formType, processId, workItemId);
@@ -205,15 +210,17 @@ export async function approvalReadRequest(command, configuredCompanyCode) {
           !formTypes.every(type => typeCode(type) && type !== excludedType) ||
           !Number.isSafeInteger(page) || page < 1 || page > 1000 ||
           !(typeof latestDateTime === 'string' && latestDateTime.length <= 100 || Number.isSafeInteger(latestDateTime))) return unavailable();
-      const history = op === 'approval-history' || op === 'approval-rejection-history';
+      const history = monthly || op === 'approval-history' || op === 'approval-rejection-history';
       const pendingWorkflow = [...workflow, ...defaultPendingWorkflowTypes.map(FormType => ({ FormType, IsUseNewWorkflow: false }))];
       const { formConfigParams } = config;
-      const routeOptions = history ? { formStatus: op === 'approval-rejection-history' ? 'Reject' : 'Completed' } : {
+      const routeOptions = history ? { formStatus: op === 'approval-rejection-history' || op === 'monthly-rejected' ? 'Reject' : 'Completed' } : {
         ...pick(formConfigParams, ['istickGpsExamine']), IsAcceptHighVersion: true,
         isShowWeChatChangedForm: formConfigParams.istickWeChatExamine === 'Y' || formConfigParams.istickWeChatLook === 'Y',
       };
+      const dates = dateWindow();
       const result = await read('post', history ? historyRoute : pendingRoute, {
-        ...flags, ...dateWindow(), ...routeOptions, dateRange: ['', ''], IsApplyDate: false, monthIndex: '0',
+        ...flags, ...dates, ...routeOptions, dateRange: monthly ? [dates.startDate, dates.endDate] : ['', ''],
+        IsApplyDate: false, monthIndex: monthly ? 0 : '0',
         formType: formTypes.join('|'), formUseWorkflowInfos: history ? workflow : pendingWorkflow,
         page, size: 10, latestDateTime, SearchCriteria: '', isNewCancelForm: true,
         isOpenAdjustShiftForm: true, isOpenChangeShiftForm: true, isOpenGetClassName: true,

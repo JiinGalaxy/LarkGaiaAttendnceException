@@ -14,8 +14,8 @@
 }
 [data-workbench-theme="bridge"] :is(.standard-kicker, .brand-icon),
 [data-workbench-theme="bridge"] :is(.topbar, .page-heading)::after,
-[data-workbench-theme="bridge"] :is(#workbench, #approval-records)::before,
-[data-workbench-theme="bridge"] :is(#workbench, #approval-records)::after { display: none; }
+[data-workbench-theme="bridge"] :is(#workbench, #approval-records, #processed-records)::before,
+[data-workbench-theme="bridge"] :is(#workbench, #approval-records, #processed-records)::after { display: none; }
 [data-workbench-theme="bridge"] .topbar { background: #08121f; box-shadow: none; }
 [data-workbench-theme="bridge"] .brand-wordmark { font: 760 17px/1 system-ui, sans-serif; letter-spacing: .095em; }
 [data-workbench-theme="bridge"] .brand-mark { inline-size: 28px; block-size: 28px; background: #4988a8; }
@@ -123,7 +123,7 @@
   border: 1px solid var(--border);
   border-radius: 5px;
 }
-[data-workbench-theme="bridge"] :is(#workbench, #approval-records) { background: #0c1725d9; }
+[data-workbench-theme="bridge"] :is(#workbench, #approval-records, #processed-records) { background: #0c1725d9; }
 [data-workbench-theme="bridge"] .table-heading { background: linear-gradient(105deg,#12243a,#0e1a2a 60%); }
 [data-workbench-theme="bridge"] .secondary { border-color: #3e5d79; background: #112338; box-shadow: none; }
 [data-workbench-theme="bridge"] .primary { background: #8bd9ff; border-color: #9ae6ff; box-shadow: none; }

@@ -2,7 +2,7 @@ import { readApprovalQueue, recheckApprovalResult, submitApprovalBatch } from '.
 import { submitBoundApproval, submitLeaveApproval, supportsBoundApproval } from './approval-api.mjs';
 import { isOrdinaryLeave } from './approval-api-records.mjs';
 import { approvalApiRequest } from './approval-api-transport.mjs';
-import { readApprovalApi, readApprovalResultApi } from './approval-read-api.mjs';
+import { readApprovalApi, readApprovalResultApi, readMonthlyApprovals } from './approval-read-api.mjs';
 import { approvalReadRequest } from './approval-read-transport.mjs';
 import { transferLeaveName } from './we-time-model.mjs';
 import { adjacentChineseHolidays } from './china-holiday-calendar.mjs';
@@ -247,6 +247,12 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
   const byId = id => document.getElementById(id);
   const ui = {
     refresh: byId('refresh-approvals'),
+    tabs: [byId('pending-tab'), byId('processed-tab')],
+    pendingPanel: byId('pending-panel'),
+    processedPanel: byId('processed-panel'),
+    processedCount: byId('processed-count'),
+    processedRecords: byId('processed-records'),
+    processedRows: byId('processed-rows'),
     notice: byId('approval-notice'),
     queue: byId('approval-queue'),
     queueStatus: byId('approval-queue-status'),
@@ -271,6 +277,7 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
     confirm: byId('approval-confirm'),
   };
 
+  let historyOpen = false;
   let items = [];
   let sourceTabId = null;
   let selected = new Set();
@@ -356,6 +363,7 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
     const locked = isQueueLocked();
     const selectable = items.filter(item => !stillChecking.has(item.id));
     ui.refresh.disabled = isBusy();
+    for (const tab of ui.tabs) tab.setAttribute('aria-disabled', String(isBusy()));
     ui.agree.disabled = ui.reject.disabled = locked || !selected.size;
     ui.selectAll.disabled = locked || !selectable.length;
     ui.selectAll.checked = selectable.length > 0 && selected.size === selectable.length;
@@ -370,7 +378,14 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
     }
   }
 
+  function clearHistory() {
+    ui.processedRows.replaceChildren();
+    ui.processedRecords.hidden = true;
+    ui.processedCount.textContent = '';
+  }
+
   function reset() {
+    clearHistory();
     clearTimeout(followUpTimer);
     lastBatch = null;
     stillChecking.clear();
@@ -448,6 +463,7 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
 
   async function refresh({ force = false, dismissProgress = false, recoverSleeping = false } = {}) {
     if (isBusy() || ui.dialog.open) return;
+    if (historyOpen) return refreshHistory();
     if (dismissProgress) dismissBatchView();
     clearTimeout(followUpTimer);
     const reread = force || refreshRequired;
@@ -635,7 +651,7 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
   function scheduleFollowUp() {
     clearTimeout(followUpTimer);
     const batch = lastBatch;
-    if (!batchCanResume(batch) || !canContinue() || ui.dialog.open) return;
+    if (historyOpen || !batchCanResume(batch) || !canContinue() || ui.dialog.open) return;
     const delay = followUpDelays[batch.followUp];
     if (delay === undefined) return;
     followUpTimer = setTimeout(() => {
@@ -998,6 +1014,71 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
     }
   }
 
+  function showHistory({ items, incomplete }) {
+    const rows = items.map(item => {
+      const row = element('tr');
+      const approved = item.decision === 'agree';
+      const result = element('td', approved ? '通过' : '驳回', approved ? 'approved-result' : 'rejected-result');
+      row.append(element('td', item.applicant || '—'), element('td', item.title),
+        element('td', displayedPeriod(item) || '未列出'),
+        detailCell(item.detailDescription || item.description || item.reason), result);
+      return row;
+    });
+    ui.processedRows.replaceChildren(...rows);
+    ui.processedRecords.hidden = !rows.length;
+    ui.processedCount.textContent = rows.length ? '本月已处理 ' + rows.length + ' 张' : '';
+    if (!rows.length) notify('本月还没有已处理的审批记录', 'empty');
+    else if (incomplete) notify('部分单据详情未读齐，请刷新已处理记录。', 'warning');
+    else notify('');
+  }
+
+  async function refreshHistory() {
+    setBusy(true);
+    clearHistory();
+    notify('正在读取本月已处理的审批记录…');
+    try {
+      const source = await findCurrentSource({ includeDiscarded: true });
+      if (!source) return onConnectNeeded();
+      const recovery = await refreshSleepingSource(source, notify);
+      if (recovery?.error) return readFailed(recovery);
+      const deadline = Date.now() + queueWaitMs;
+      const result = await readMonthlyApprovals(readApprovalTransport(source, deadline), { deadline });
+      if (result.error) return readFailed(result);
+      onConnected(source);
+      showHistory(result);
+    } catch {
+      notify('无法读取本月审批记录，请稍后刷新。', 'warning');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function selectApprovalTab(index) {
+    if (isBusy() || ui.dialog.open || historyOpen === (index === 1)) return;
+    clearTimeout(followUpTimer);
+    historyOpen = index === 1;
+    ui.pendingPanel.hidden = historyOpen;
+    ui.processedPanel.hidden = !historyOpen;
+    ui.refresh.textContent = historyOpen ? '刷新已处理' : '刷新待办';
+    ui.tabs.forEach((tab, i) => {
+      tab.setAttribute('aria-selected', String(i === index));
+      tab.tabIndex = i === index ? 0 : -1;
+    });
+    if (!historyOpen) clearHistory();
+    return refresh({ recoverSleeping: true });
+  }
+
+  ui.tabs.forEach((tab, index) => {
+    tab.addEventListener('click', () => selectApprovalTab(index));
+    tab.addEventListener('keydown', event => {
+      if (isBusy() || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - index;
+      ui.tabs[next].focus();
+      selectApprovalTab(next);
+    });
+  });
+
   ui.refresh.addEventListener('click', () => refresh({ force: true, dismissProgress: true, recoverSleeping: true }));
   ui.selectAll.addEventListener('change', () => {
     if (isQueueLocked()) return;
@@ -1016,6 +1097,7 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
   });
 
   function recheckOnReturn() {
+    if (historyOpen) return refresh();
     if (lastBatch && (batchCanResume(lastBatch) || stillChecking.size || refreshRequired)) {
       return refresh({ force: true });
     }
