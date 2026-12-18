@@ -1,0 +1,11 @@
+#!/bin/sh
+set -eu
+# A user-domain package must never execute a user's files with elevated privileges.
+[ "$(id -u)" != 0 ] || exit 1
+case "$(uname -m)" in
+  arm64) arch=aarch64 ;;
+  x86_64) arch=x86_64 ;;
+  *) exit 1 ;;
+esac
+bundle="$HOME/Library/Application Support/AEOMS/Setup/@VERSION@"
+exec "$bundle/$arch/bin/python3.13" -B -E -s "$bundle/tools/aeoms_setup.py"

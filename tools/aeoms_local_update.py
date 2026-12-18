@@ -396,7 +396,10 @@ def install_host(directory, extension_id, channel, *, home=None):
                      {'extensionDirectory': str(directory), 'extensionId': extension_id})
         if sys.platform == 'win32':
             launcher = host_directory / 'launch.cmd'
-            launcher.write_bytes(windows_launcher(sys.executable).encode('utf-8'))
+            python = Path(sys.executable)
+            if python.name.lower() == 'pythonw.exe':
+                python = python.with_name('python.exe')
+            launcher.write_bytes(windows_launcher(str(python)).encode('utf-8'))
         else:
             launcher = host_directory / 'launch'
             program = shlex.quote(sys.executable)
