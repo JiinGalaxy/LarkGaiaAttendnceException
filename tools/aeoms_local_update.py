@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Enroll one unpacked AEOMS folder and serve verified updates over Edge Native Messaging."""
+"""Enroll one unpacked AEOMS folder and serve verified updates over browser Native Messaging."""
 
 import argparse
 from contextlib import contextmanager
@@ -30,7 +30,10 @@ from package_release import ASSET_EXTENSIONS, PROJECT, REPOSITORY, RUNTIME_EXTEN
 HOST_NAME = 'com.aeoms.local_update'
 EXTENSION_NAME = 'AEOMS 飞书盖亚考勤异常处理工具'
 CHANNELS = {'stable': '', 'beta': ' Beta', 'dev': ' Dev', 'canary': ' Canary'}
-WINDOWS_REGISTRY_KEY = r'SOFTWARE\Microsoft\Edge\NativeMessagingHosts\com.aeoms.local_update'
+WINDOWS_REGISTRY_KEYS = (
+    r'SOFTWARE\Microsoft\Edge\NativeMessagingHosts\com.aeoms.local_update',
+    r'SOFTWARE\Google\Chrome\NativeMessagingHosts\com.aeoms.local_update',
+)
 EXTENSION_ID = re.compile(r'[a-p]{32}')
 HEX_TO_ID = str.maketrans('0123456789abcdef', 'abcdefghijklmnop')
 MAX_MESSAGE_BYTES = 4096
@@ -69,7 +72,7 @@ def path_id(directory, *, platform=None):
 def extension_files(directory):
     if (not directory.is_dir() or directory.is_symlink() or
             getattr(directory.lstat(), 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
-        raise UpdateError('INVALID_TARGET', '原插件目录不可用。请重新绑定 Edge 正在使用的目录。')
+        raise UpdateError('INVALID_TARGET', '原插件目录不可用。请重新绑定浏览器正在使用的目录。')
     files = set()
     total = 0
     for path in directory.rglob('*'):
@@ -255,7 +258,7 @@ def handle_message(config, origin, message, *, install=install_update):
         if (not isinstance(extension_id, str) or not EXTENSION_ID.fullmatch(extension_id) or
                 origin not in {f'chrome-extension://{extension_id}', f'chrome-extension://{extension_id}/'} or
                 not directory.is_absolute() or directory.resolve() != directory or path_id(directory) != extension_id):
-            raise UpdateError('BINDING_MISMATCH', '本机更新助手未绑定当前 Edge 插件。')
+            raise UpdateError('BINDING_MISMATCH', '本机更新助手未绑定当前浏览器插件。')
         if message == {'operation': 'status'}:
             if sys.platform == 'win32':
                 recover_interrupted_windows_swap(directory)
@@ -351,8 +354,9 @@ def windows_launcher(program):
 
 def register_windows_host(registration):
     import winreg
-    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, WINDOWS_REGISTRY_KEY, 0, winreg.KEY_SET_VALUE) as key:
-        winreg.SetValueEx(key, '', 0, winreg.REG_SZ, str(registration))
+    for name in WINDOWS_REGISTRY_KEYS:
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, name, 0, winreg.KEY_SET_VALUE) as key:
+            winreg.SetValueEx(key, '', 0, winreg.REG_SZ, str(registration))
 
 
 def install_host(directory, extension_id, channel, *, home=None):
@@ -362,7 +366,7 @@ def install_host(directory, extension_id, channel, *, home=None):
         raise UpdateError('UNSUPPORTED', '安装本机更新助手需要 Python 3.9 或更新版本。')
     directory = directory.expanduser().resolve()
     if not EXTENSION_ID.fullmatch(extension_id) or path_id(directory) != extension_id:
-        raise UpdateError('BINDING_MISMATCH', '目录与 Edge 显示的扩展 ID 不一致，请核对后重试。')
+        raise UpdateError('BINDING_MISMATCH', '目录与浏览器显示的扩展 ID 不一致，请核对后重试。')
     if sys.platform == 'win32':
         if not re.fullmatch(r'[A-Za-z]:', directory.drive):
             raise UpdateError('INVALID_TARGET', '请选择 Windows 本地磁盘上的插件目录。')
@@ -407,7 +411,7 @@ def install_host(directory, extension_id, channel, *, home=None):
             launcher.write_text(f'#!/bin/sh\nexec {program} -B -E -s {script} serve "$@"\n', encoding='utf-8')
         launcher.chmod(0o700)
         write_config(registration, {
-            'name': HOST_NAME, 'description': 'AEOMS Edge local updates', 'path': str(launcher),
+            'name': HOST_NAME, 'description': 'AEOMS local updates', 'path': str(launcher),
             'type': 'stdio', 'allowed_origins': [f'chrome-extension://{extension_id}/'],
         })
         if sys.platform == 'win32':

@@ -2,11 +2,11 @@
 
 开发者 **yinjinalu** · 非飞书或盖雅官方扩展
 
-这是一个 Microsoft Edge 扩展，用于处理 WE-Time 考勤异常、请假、补卡和审批。扩展复用飞书官方登录，不索取密码。接口不可用时，会通过已登录的 WE-Time 标签页核对或补齐。请先确认你的组织允许安装第三方扩展。
+AEOMS 是一款浏览器扩展，用于处理 WE-Time 考勤异常、请假、补卡和审批。扩展复用飞书官方登录，不索取密码。接口不可用时，会通过已登录的 WE-Time 标签页核对或补齐。请先确认你的组织允许安装第三方扩展。
 
 ## 本次更新（beta 0.5.16）
 
-**[Windows x64 安装包][windows-setup]** · **[macOS 安装包][mac-setup]**
+**[Windows x64 安装包（r2）][windows-setup]** · **[macOS 安装包][mac-setup]**
 
 **[一体化安装](#一体化安装)** · [手动安装用扩展 ZIP][extension-zip] · [手动安装用更新助手 ZIP][updater-zip] · [图文安装说明](#安装与连接) · [设置一键更新](#解压版一键更新)
 
@@ -16,34 +16,38 @@
 [updater-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/latest/download/AEOMS-local-updater.zip
 
 - Windows 和 macOS 新增一体化安装包，内含扩展、更新助手和运行环境。首次安装无需另装 Python 或查找扩展 ID。
-- 已绑定一个有效扩展目录时，安装程序会沿用该目录。首次在 Edge 加载扩展和授权连接仍需本人操作。
+- Windows 修订版（r2）可选择安装目录，并提供 Edge 和 Chrome 的加载入口。扩展版本仍为 0.5.16。若原安装器没有「选择安装位置」这一步，请重新下载安装包。工作台的版本更新只更新扩展文件。
 
 ## 安装与连接
 
-以下步骤适用于 Windows 和 macOS 上的 Microsoft Edge。**固德威员工无需填写企业代码和飞书应用 ID**，用自己的飞书账号登录即可。
+Windows 安装向导修订版支持 Microsoft Edge 和 Google Chrome，macOS 安装包使用 Microsoft Edge。**固德威员工无需填写企业代码和飞书应用 ID**，用自己的飞书账号登录即可。
 
 ### 一体化安装
 
-按电脑系统选择一个安装包即可。Windows x64 用户下载 [AEOMS-Setup.exe][windows-setup]，Mac 用户下载 [AEOMS-Setup.pkg][mac-setup]（支持 Apple 芯片和 Intel）。
+**已安装 Windows 版却找不到 AEOMS？** 使用默认目录时，按 Win + R，输入 `%LOCALAPPDATA%\AEOMS\Extension`。如果能看到 `manifest.json`，就可以直接按下表加载。原版安装器若沿用了旧目录，请选择原来加载的文件夹。原版只为 Edge 注册更新助手，Chrome 一键更新需要修订版。
 
-已在 Apple 芯片 Mac 上验证安装和助手连接。Windows 安装包已通过解包检查，Windows 和 Intel Mac 尚未实机验证。安装包尚未取得系统发行签名，若系统阻止安装，请联系 IT 或使用下方的 ZIP 方式。
+| 浏览器 | 在地址栏打开 | 开启模式后点击 |
+| --- | --- | --- |
+| Microsoft Edge | `edge://extensions/` | 开启「开发人员模式」→「加载解压缩的扩展」 |
+| Google Chrome | `chrome://extensions/` | 开启「开发者模式」→「加载已解压的扩展程序」 |
 
 ```mermaid
 flowchart TD
-  W["Windows x64 · AEOMS-Setup.exe"] --> A["安装扩展和更新助手"]
-  M["macOS · AEOMS-Setup.pkg"] --> A
-  A --> B{"Edge 已加载该目录？"}
-  B -->|否| C["开发人员模式 → 加载解压缩的扩展"]
-  B -->|是| D["重新加载"]
-  C --> E["连接设置 → 启用一键更新 → 允许"]
-  D --> E
+  W["Windows 修订版 · 选择安装位置"] --> P["复制路径 · 选择浏览器"]
+  P --> E["Edge 扩展管理页"]
+  P --> C["Chrome 扩展程序页"]
+  M["macOS · 访达显示扩展目录"] --> E
+  E --> L["开启开发者模式，加载含 manifest.json 的文件夹"]
+  C --> L
+  L --> A["看到 AEOMS → 连接设置 → 启用一键更新"]
 ```
 
-1. 双击运行，按提示安装到当前账户。安装程序会注册更新助手，并尝试创建桌面快捷方式。
-2. 首次安装时，在 Edge 打开 `edge://extensions/`，开启「开发人员模式」，点击「加载解压缩的扩展」，选择安装结束后文件管理器选中的目录。已加载同一目录时，只需点「重新加载」。
-3. 打开 AEOMS，在「连接设置」中点「启用一键更新」，允许连接。确认显示「更新助手已连接」后，以后点工作台版本号就能更新。
+1. **Windows x64** 下载 [AEOMS-Setup.exe][windows-setup]。原版使用默认目录。修订版可选择本机可写的安装位置，例如 `D:\AEOMS`。在最后一页点「复制路径」，再点「打开 Microsoft Edge」或「打开 Google Chrome」。桌面快捷方式需要加载扩展后才能使用。
+2. **macOS** 下载 [AEOMS-Setup.pkg][mac-setup]（支持 Apple 芯片和 Intel）。安装后在 Edge 加载访达选中的目录。若访达未打开，按 ⇧⌘G 输入 `~/Library/Application Support/AEOMS/Extension`。已有绑定时沿用原目录。
+3. **加载扩展** 按上表打开管理页。在文件夹选择窗口粘贴路径，选中含有 `manifest.json` 的文件夹，例如 `D:\AEOMS\Extension`。如果管理页已有同一目录的 AEOMS，点「重新加载」。如果改了路径，请停用旧扩展后加载新目录。
+4. **确认安装** 在浏览器扩展列表找到 AEOMS，打开「连接设置」，点「启用一键更新」并允许连接。两个浏览器都使用时，分别加载同一文件夹并授权。在其中一个浏览器更新后，另一个浏览器需要重新加载扩展。
 
-如果文件管理器没有打开，新安装的默认目录在 Windows 是 `%LOCALAPPDATA%\AEOMS\Extension`，在 Mac 是 `~/Library/Application Support/AEOMS/Extension`。Mac 可在访达按 ⇧⌘G 输入路径。已绑定更新助手的旧用户继续使用原目录。若之前只加载了 ZIP，未绑定助手，请停用旧扩展，再加载新目录。
+Windows 修订版已在 GitHub 的 Windows 环境中通过自定义目录安装、重复安装和两个浏览器的助手注册与状态检查。浏览器内手动加载与授权、Intel Mac 安装仍待实机验证。安装包尚未取得系统发行签名，若系统阻止安装，请联系 IT 或使用下方的 ZIP 方式。
 
 ### 手动安装 · 第一步　下载并解压
 
@@ -70,8 +74,8 @@ Edge 会从这个文件夹运行扩展。安装后可以删除 ZIP，**请勿移
 
 ### 第三步　连接 WE-Time
 
-1. 点击 Edge 工具栏上的「扩展」拼图图标，选择 AEOMS。若工作台已显示考勤周期和「我的异常」，就可以直接使用。
-2. 点击「连接 WE-Time」，按 Edge 提示允许访问 `feishu30.gaiaworkforce.com`。如果出现飞书登录页，用自己的账号登录。
+1. 点击浏览器工具栏上的「扩展」拼图图标，选择 AEOMS。若工作台已显示考勤周期和「我的异常」，就可以直接使用。
+2. 点击「连接 WE-Time」，按浏览器提示允许访问 `feishu30.gaiaworkforce.com`。如果出现飞书登录页，用自己的账号登录。
 3. 登录后，工作台会自动读取考勤记录。看到考勤周期和「我的异常」就表示连接成功。
 
 ![AEOMS 首次连接界面，连接 WE-Time 按钮位于考勤异常工作台标题下方](docs/images/install-connect.jpg)
@@ -80,7 +84,7 @@ Edge 会从这个文件夹运行扩展。安装后可以删除 ZIP，**请勿移
 
 ### 需要更换连接时
 
-在同一个 Edge 配置文件中，从飞书打开所在组织的 WE-Time。当前支持的站点是 `feishu30.gaiaworkforce.com`，页面标题可能显示为 GaiaWorks Mobile。在地址栏找到下表中的两项，打开工作台右上角的「连接设置」，分别填入对应的值。
+在同一个浏览器配置文件中，从飞书打开所在组织的 WE-Time。当前支持的站点是 `feishu30.gaiaworkforce.com`，页面标题可能显示为 GaiaWorks Mobile。在地址栏找到下表中的两项，打开工作台右上角的「连接设置」，分别填入对应的值。
 
 | 设置项 | WE-Time 地址参数 | 格式示例 |
 | --- | --- | --- |
@@ -292,7 +296,7 @@ AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub�
 #### 4. 在工作台启用一键更新
 
 1. 终端提示「AEOMS 本机更新助手已安装」后，回到 AEOMS 工作台，点击右上角的「连接设置」。
-2. 在页面下方点「启用一键更新」，按 Edge 提示允许连接。看到「更新助手已连接」就设置好了。
+2. 在页面下方点「启用一键更新」，按浏览器提示允许连接。看到「更新助手已连接」就设置好了。
 3. 点击左上角的「返回工作台」。以后有新版时，点击 AEOMS 旁的版本号即可更新。助手只会替换已绑定目录中的扩展文件。
 
 ### 维护者发布

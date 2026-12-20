@@ -33,11 +33,12 @@ def choose_target(root):
     return next(iter(targets), root / 'Extension')
 
 
-def setup(root, package, version, *, home=None):
+def setup(root, package, version, *, home=None, selected_root=False):
     version_key(version)
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     with host_lock(root):
-        target = choose_target(root)
+        # A Windows directory selection must take precedence over a previous binding.
+        target = root / 'Extension' if selected_root else choose_target(root)
         if target.is_symlink() or target.resolve() != target:
             raise UpdateError('INVALID_TARGET', '安装目录不能是符号链接。')
         artifact = package.read_bytes()
@@ -87,12 +88,12 @@ def main():
     windows = sys.platform == 'win32'
     if not windows and (sys.platform != 'darwin' or os.geteuid() == 0):
         raise UpdateError('USER', '请以当前用户身份安装。')
-    local = Path(os.environ['LOCALAPPDATA']) if windows else Path.home() / 'Library/Application Support'
-    root = local.resolve() / 'AEOMS'
+    # The Windows payload lives under <chosen directory>/Setup/<version>.
+    root = bundle.parent.parent if windows else (Path.home() / 'Library/Application Support').resolve() / 'AEOMS'
     if root.is_symlink() or root.resolve() != root:
         raise UpdateError('INVALID_TARGET', '请检查 AEOMS 安装目录。')
     version = json.loads((bundle / 'version.json').read_bytes())['version']
-    target = setup(root, bundle / (PROJECT + '.crx'), version)
+    target = setup(root, bundle / (PROJECT + '.crx'), version, selected_root=windows)
     if windows:
         (bundle / 'binding.ini').write_text(f'[AEOMS]\nID={path_id(target)}\nPath={target}\n', encoding='utf-16')
     else:

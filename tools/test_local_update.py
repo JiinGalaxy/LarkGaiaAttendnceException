@@ -141,11 +141,14 @@ class LocalUpdaterTest(unittest.TestCase):
         manifest = PureWindowsPath(r'C:\Users\测试\AppData\Local\AEOMS\host.json')
         with patch.dict(sys.modules, {'winreg': winreg}):
             register_windows_host(manifest)
-        winreg.CreateKeyEx.assert_called_once_with(
-            winreg.HKEY_CURRENT_USER, r'SOFTWARE\Microsoft\Edge\NativeMessagingHosts\com.aeoms.local_update',
-            0, winreg.KEY_SET_VALUE)
-        winreg.SetValueEx.assert_called_once_with(
-            winreg.CreateKeyEx.return_value.__enter__.return_value, '', 0, winreg.REG_SZ, str(manifest))
+        self.assertEqual([call.args for call in winreg.CreateKeyEx.call_args_list], [
+            (winreg.HKEY_CURRENT_USER, rf'SOFTWARE\{browser}\NativeMessagingHosts\com.aeoms.local_update',
+             0, winreg.KEY_SET_VALUE) for browser in (r'Microsoft\Edge', r'Google\Chrome')
+        ])
+        self.assertEqual(winreg.SetValueEx.call_count, 2)
+        for call in winreg.SetValueEx.call_args_list:
+            self.assertEqual(call.args, (winreg.CreateKeyEx.return_value.__enter__.return_value,
+                                         '', 0, winreg.REG_SZ, str(manifest)))
         launcher = windows_launcher(r'C:\Users\测试%开发!\python.exe')
         self.assertIn('@chcp 65001 >nul', launcher)
         self.assertIn('DisableDelayedExpansion', launcher)

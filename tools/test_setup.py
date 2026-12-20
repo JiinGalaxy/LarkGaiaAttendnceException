@@ -67,3 +67,13 @@ class SetupTests(unittest.TestCase):
         app.mkdir()
         mac_shortcut(self.home, 'a'*32)
         self.assertFalse(list(app.iterdir()))
+
+    def test_windows_folder_overrides_previous_binding(self):
+        previous = self.bind('旧目录')
+        with patch('aeoms_setup.write_verified_release',
+                   side_effect=lambda _, v, folder: create_extension(folder, v)), patch('aeoms_setup.install_host') as host:
+            target = setup(self.root, self.crx, '0.5.16', selected_root=True)
+            self.assertEqual(target, self.root / 'Extension')
+            self.assertEqual((previous / 'dashboard.mjs').read_text(), '0.5.15')
+            host.assert_called_once_with(target, path_id(target), 'stable', home=None)
+            self.assertEqual(setup(self.root, self.crx, '0.5.16', selected_root=True), target)
