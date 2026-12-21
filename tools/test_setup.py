@@ -1,10 +1,13 @@
 import json
 from pathlib import Path
+import plistlib
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from aeoms_setup import choose_target, mac_shortcut, setup
+from aeoms_setup import choose_target, finish_mac_install, mac_shortcut, setup
 from aeoms_local_update import UpdateError, path_id
 from test_local_update import create_extension
 
@@ -17,6 +20,7 @@ class SetupTests(unittest.TestCase):
         self.root = self.home / 'AEOMS'
         self.crx = self.home / 'signed.crx'
         self.crx.write_bytes(b'fixture')
+        self.app = self.root / 'Setup/0.5.17/AEOMS.app'
 
     def bind(self, name, version='0.5.15'):
         folder = self.home / name
@@ -65,8 +69,68 @@ class SetupTests(unittest.TestCase):
     def test_shortcut_does_not_replace_existing_application(self):
         app = self.home / 'AEOMS.app'
         app.mkdir()
-        mac_shortcut(self.home, 'a'*32)
+        mac_shortcut(self.home, 'a'*32, self.app)
         self.assertFalse(list(app.iterdir()))
+
+    def test_mac_shortcut_migrates_only_exact_legacy_app_and_same_id(self):
+        app = self.home / 'AEOMS.app'
+        exe = app / 'Contents/MacOS/AEOMS'
+        exe.parent.mkdir(parents=True)
+        (app / 'Contents/Info.plist').write_bytes(plistlib.dumps({
+            'CFBundleIdentifier': 'com.aeoms.workbench', 'CFBundleExecutable': 'AEOMS',
+            'CFBundleName': 'AEOMS', 'CFBundlePackageType': 'APPL', 'LSUIElement': True,
+        }))
+        ext = 'a' * 32
+        exe.write_text('#!/bin/sh\nexec /usr/bin/open -a "Microsoft Edge" '
+                       f'"chrome-extension://{ext}/dashboard.html"\n')
+        mac_shortcut(self.home, 'b' * 32, self.app)
+        self.assertFalse(app.is_symlink())
+        (app / 'custom.txt').touch()
+        mac_shortcut(self.home, ext, self.app)
+        self.assertTrue((app / 'custom.txt').exists())
+        (app / 'custom.txt').unlink()
+        self.app.mkdir(parents=True)
+        mac_shortcut(self.home, ext, self.app)
+        self.assertEqual(app.readlink(), self.app)
+        upgraded = self.root / 'Setup/0.5.18/AEOMS.app'
+        mac_shortcut(self.home, ext, upgraded)
+        self.assertEqual(app.readlink(), upgraded)
+
+    def test_mac_installer_uses_chooser_without_forcing_a_browser(self):
+        target = self.bind('原目录')
+        with patch('aeoms_setup.mac_shortcut'), patch('aeoms_setup.subprocess.run') as run:
+            finish_mac_install(target, self.app)
+        self.assertEqual(run.call_args_list[0].args[0], ['/usr/bin/open', '-R', str(target)])
+        self.assertEqual(run.call_args_list[1].args[0], ['/usr/bin/open', '-n', str(self.app), '--args', '--setup'])
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS browser selection')
+    def test_mac_browser_destinations_and_binding(self):
+        test = self.home / 'main.swift'
+        test.write_text(r'''
+import Foundation
+let root = URL(fileURLWithPath: CommandLine.arguments[1])
+precondition(Browser.installed { _ in false }.isEmpty)
+precondition(Browser.installed { _ in true } == [.edge, .chrome])
+precondition(Browser.installed { $0 == "com.google.Chrome" } == [.chrome])
+precondition(Browser.installed { $0 == "com.microsoft.edgemac" } == [.edge])
+precondition(Browser.chrome.extensions == "chrome://extensions/")
+precondition(Browser.edge.extensions == "edge://extensions/")
+for browser in Browser.allCases {
+    precondition(browser.dashboard(in: root)?.absoluteString == CommandLine.arguments[2])
+}
+precondition(Browser.chrome.dashboard(in: root.appendingPathComponent("invalid")) == nil)
+''')
+        from aeoms_local_update import HOST_NAME, install_host
+        target = self.bind('扩展')
+        install_host(target, path_id(target), 'stable', home=self.home)
+        support = self.home / 'Library/Application Support'
+        invalid = support / 'invalid/Google/Chrome/NativeMessagingHosts'
+        invalid.mkdir(parents=True)
+        (invalid / (HOST_NAME + '.json')).write_text('{"allowed_origins":["https://example.com/"]}')
+        exe = self.home / 'browser-test'
+        subprocess.run(['xcrun', 'swiftc', str(Path(__file__).parent / 'setup/Browser.swift'),
+                        str(test), '-o', str(exe)], check=True)
+        subprocess.run([str(exe), str(support), f'chrome-extension://{path_id(target)}/dashboard.html'], check=True)
 
     def test_windows_folder_overrides_previous_binding(self):
         previous = self.bind('旧目录')

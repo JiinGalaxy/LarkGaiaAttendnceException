@@ -361,7 +361,7 @@ def register_windows_host(registration):
 
 def install_host(directory, extension_id, channel, *, home=None):
     if sys.platform not in {'darwin', 'win32'}:
-        raise UpdateError('UNSUPPORTED', '本机更新助手当前支持 Windows 和 macOS 版 Edge。')
+        raise UpdateError('UNSUPPORTED', '本机更新助手支持 Windows 和 macOS 上的 Edge 与 Chrome。')
     if sys.version_info < (3, 9):
         raise UpdateError('UNSUPPORTED', '安装本机更新助手需要 Python 3.9 或更新版本。')
     directory = directory.expanduser().resolve()
@@ -373,18 +373,21 @@ def install_host(directory, extension_id, channel, *, home=None):
         default_local = (home or Path.home()) / 'AppData' / 'Local'
         local = Path(os.environ.get('LOCALAPPDATA', default_local)).resolve()
         host_directory = local / 'AEOMS' / 'EdgeLocalUpdate' / extension_id
-        registration = host_directory / (HOST_NAME + '.json')
+        registrations = [host_directory / (HOST_NAME + '.json')]
     else:
         library = (home or Path.home()) / 'Library' / 'Application Support'
         edge_directory = library / ('Microsoft Edge' + CHANNELS[channel])
         host_directory = library / 'AEOMS' / 'EdgeLocalUpdate' / extension_id
-        registration = edge_directory / 'NativeMessagingHosts' / (HOST_NAME + '.json')
-    if host_directory.is_relative_to(directory) or registration.is_relative_to(directory):
+        registrations = [edge_directory / 'NativeMessagingHosts' / (HOST_NAME + '.json')]
+        if channel == 'stable':
+            registrations.append(library / 'Google/Chrome/NativeMessagingHosts' / (HOST_NAME + '.json'))
+    if any(path.resolve().is_relative_to(directory) for path in [host_directory, *registrations]):
         raise UpdateError('INVALID_TARGET', '本机更新助手必须与插件安装目录分开。')
     if sys.platform != 'win32' or not windows_swap_journal(directory).exists():
         installed_version(directory)
     host_directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-    registration.parent.mkdir(parents=True, exist_ok=True)
+    for path in registrations:
+        path.parent.mkdir(parents=True, exist_ok=True)
     with host_lock(host_directory):
         if sys.platform == 'win32':
             recover_interrupted_windows_swap(directory)
@@ -410,20 +413,22 @@ def install_host(directory, extension_id, channel, *, home=None):
             script = shlex.quote(str(host_directory / modules[0]))
             launcher.write_text(f'#!/bin/sh\nexec {program} -B -E -s {script} serve "$@"\n', encoding='utf-8')
         launcher.chmod(0o700)
-        write_config(registration, {
+        manifest = {
             'name': HOST_NAME, 'description': 'AEOMS local updates', 'path': str(launcher),
             'type': 'stdio', 'allowed_origins': [f'chrome-extension://{extension_id}/'],
-        })
+        }
+        for path in registrations:
+            write_config(path, manifest)
         if sys.platform == 'win32':
-            register_windows_host(registration)
-    return registration
+            register_windows_host(registrations[0])
+    return registrations[0]
 
 
 def main(arguments):
     if arguments and arguments[0] == 'serve':
         serve(arguments[1] if len(arguments) == 2 else '', Path(__file__).resolve().parent)
         return
-    parser = argparse.ArgumentParser(description='为一个解压版 AEOMS 安装 Edge 本机更新助手。')
+    parser = argparse.ArgumentParser(description='为解压版 AEOMS 安装 Edge 和 Chrome 本机更新助手。')
     commands = parser.add_subparsers(dest='operation', required=True)
     install = commands.add_parser('install', help='绑定已有的插件安装目录')
     install.add_argument('--extension-directory', type=Path, required=True)

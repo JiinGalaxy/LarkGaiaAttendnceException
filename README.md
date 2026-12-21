@@ -15,6 +15,7 @@ AEOMS 是一款浏览器扩展，用于处理 WE-Time 考勤异常、请假、�
 [extension-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/latest/download/LarkGaiaAttendnceException.zip
 [updater-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/latest/download/AEOMS-local-updater.zip
 
+- macOS 安装器修订版（待发布）支持 Chrome 和 Edge，桌面入口可选择浏览器。新增[签名申请模板](docs/signing-request.md)和[安装包签名流程](docs/signing.md)。
 - 「一键调休」支持自定义请假理由。每笔按迟到分钟数匹配规则，提交前可单独修改。
 - 「我的审核」用橙色标出详细说明为空的请假单。点「一键驳回」可集中核对红色和橙色请假单，确认后逐张驳回。
 
@@ -22,7 +23,7 @@ AEOMS 是一款浏览器扩展，用于处理 WE-Time 考勤异常、请假、�
 
 ## 安装与连接
 
-Windows 安装向导支持 Microsoft Edge 和 Google Chrome，macOS 安装包使用 Microsoft Edge。**固德威员工无需填写企业代码和飞书应用 ID**，用自己的飞书账号登录即可。
+Windows 安装向导支持 Microsoft Edge 和 Google Chrome。上方已发布的 macOS 原版只为 Edge 配置更新助手，修订版将同时支持 Chrome。**固德威员工无需填写企业代码和飞书应用 ID**，用自己的飞书账号登录即可。
 
 ### 一体化安装
 
@@ -39,15 +40,18 @@ flowchart TD
   P --> E["Edge 扩展管理页"]
   P --> C["Chrome 扩展程序页"]
   M["macOS · 访达显示扩展目录"] --> E
+  M -->|修订版| C
   E --> L["开启开发者模式，加载含 manifest.json 的文件夹"]
   C --> L
   L --> A["看到 AEOMS → 连接设置 → 启用一键更新"]
 ```
 
 1. **Windows x64** 下载 [AEOMS-Setup.exe][windows-setup]。原版使用默认目录。修订版可选择本机可写的安装位置，例如 `D:\AEOMS`。在最后一页点「复制路径」，再点「打开 Microsoft Edge」或「打开 Google Chrome」。桌面快捷方式需要加载扩展后才能使用。
-2. **macOS** 下载 [AEOMS-Setup.pkg][mac-setup]（支持 Apple 芯片和 Intel）。安装后在 Edge 加载访达选中的目录。若访达未打开，按 ⇧⌘G 输入 `~/Library/Application Support/AEOMS/Extension`。已有绑定时沿用原目录。
+2. **macOS** 下载 [AEOMS-Setup.pkg][mac-setup]（支持 Apple 芯片和 Intel）。在 Edge 中加载访达选中的目录。macOS 修订版也可选择 Chrome。若访达未打开，按 ⇧⌘G 输入 `~/Library/Application Support/AEOMS/Extension`。已有绑定时沿用原目录。
 3. **加载扩展** 按上表打开管理页。在文件夹选择窗口粘贴路径，选中含有 `manifest.json` 的文件夹，例如 `D:\AEOMS\Extension`。如果管理页已有同一目录的 AEOMS，点「重新加载」。如果改了路径，请停用旧扩展后加载新目录。
 4. **确认安装** 在浏览器扩展列表找到 AEOMS，打开「连接设置」，点「启用一键更新」并允许连接。两个浏览器都使用时，分别加载同一文件夹并授权。在其中一个浏览器更新后，另一个浏览器需要重新加载扩展。
+
+**Mac 用户切换到 Chrome**　待修订版发布后，重新运行一次安装包。只点工作台版本号会更新扩展文件，无法更换桌面入口和注册 Chrome 更新助手。安装时和双击桌面 AEOMS 时，如果电脑上有两个浏览器，可以选择其中一个。如果只有一个，会直接打开该浏览器。
 
 Windows 修订版已在 GitHub 的 Windows 环境中通过自定义目录安装、重复安装和两个浏览器的助手注册与状态检查。浏览器内手动加载与授权、Intel Mac 安装仍待实机验证。安装包尚未取得系统发行签名，若系统阻止安装，请联系 IT 或使用下方的 ZIP 方式。
 
@@ -55,24 +59,24 @@ Windows 修订版已在 GitHub 的 Windows 环境中通过自定义目录安装�
 
 | 你要做什么 | 下载哪个文件 | 下载后怎么做 |
 | --- | --- | --- |
-| 安装 AEOMS，处理考勤和审批 | [LarkGaiaAttendnceException.zip][extension-zip] | 解压后，按下图在 Edge 中加载扩展。 |
+| 安装 AEOMS，处理考勤和审批 | [LarkGaiaAttendnceException.zip][extension-zip] | 解压后，在 Edge 或 Chrome 加载扩展。 |
 | 点击版本号自动安装新版 | [AEOMS-local-updater.zip][updater-zip] | 手动安装时需单独下载更新助手。先装好扩展，再按[一键更新说明](#解压版一键更新)操作。 |
 
 如果只使用考勤和审批功能，下载第一个文件即可。将**扩展 ZIP** 解压到准备长期保留的文件夹。打开文件夹，确认能直接看到 `manifest.json`。如果里面还有一层同名文件夹，就再打开一层。
 
 ![下载和解压示意图，左侧标出插件 ZIP，右侧标出包含 manifest.json 的文件夹](docs/images/install-download.png)
 
-### 第二步　在 Edge 加载扩展
+### 第二步　在 Edge 或 Chrome 加载扩展
 
-1. 在 Edge 地址栏输入 `edge://extensions`，按回车键。
-2. 开启「开发人员模式」，点击「加载解压缩的扩展」。
+1. 在 Edge 地址栏输入 `edge://extensions/`，或在 Chrome 输入 `chrome://extensions/`，按回车键。
+2. 按[浏览器对照表](#一体化安装)开启开发者模式，点击加载解压扩展的按钮。
 3. 选中上一步**包含 `manifest.json` 的文件夹**。看到「AEOMS 飞书盖亚考勤异常处理工具」且右侧开关已打开，就安装好了。
 
 ![Edge 扩展管理页示意图，先打开左下角的开发人员模式，再点上方的加载解压缩的扩展](docs/images/install-edge.png)
 
-Edge 会从这个文件夹运行扩展。安装后可以删除 ZIP，**请勿移动或删除解压后的文件夹**。
+浏览器会从这个文件夹运行扩展。安装后可以删除 ZIP，**请勿移动或删除解压后的文件夹**。
 
-如果找不到按钮，可对照[微软的 Edge 安装指引](https://learn.microsoft.com/zh-cn/microsoft-edge/extensions/getting-started/extension-sideloading)。如果公司策略禁用了开发人员模式，请联系 IT 管理员。
+如果找不到按钮，可对照 [Chrome 安装指引](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world) 或[微软的 Edge 安装指引](https://learn.microsoft.com/zh-cn/microsoft-edge/extensions/getting-started/extension-sideloading)。如果公司策略禁用了开发人员模式，请联系 IT 管理员。
 
 ### 第三步　连接 WE-Time
 
@@ -207,7 +211,7 @@ Edge 会从这个文件夹运行扩展。安装后可以删除 ZIP，**请勿移
 
 AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub，页面保持打开时每小时再查一次。发现新版后，版本号旁会亮起提示。
 
-在 Windows 的 Edge、Chrome 或 macOS 的 Edge 中，配置好本机更新助手后，点版本号即可下载新版、验证签名、解包替换原目录并重载。未启用一键更新时，点版本号会打开 ZIP 下载。也可以从发行页下载 ZIP，解压覆盖原目录，再到 `edge://extensions` 点「重新加载」。沿用原目录和原浏览器配置文件，可以继续使用已保存的连接设置。[GitHub 发行页](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases)
+在 Edge 或 Chrome 中配置好本机更新助手后，点版本号即可下载新版、验证签名、解包替换原目录并重载。未启用一键更新时，点版本号会打开 ZIP 下载。也可以从发行页下载 ZIP，解压覆盖原目录，再到当前浏览器的扩展管理页点「重新加载」。沿用原目录和原浏览器配置文件，可以继续使用已保存的连接设置。[GitHub 发行页](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases)
 
 组织管理版可使用同一签名的 CRX 更新。若组织允许自托管，请将 CRX 和更新清单部署到企业 HTTPS 服务器，为 CRX 设置 `Content-Type: application/x-chrome-extension`，并将清单里的 `codebase` 指向该服务器。管理员可通过 Edge 组织策略指定更新清单地址。浏览器已准备好新版且工作台空闲时，点版本号可重新加载扩展。签名版和解压版的扩展 ID 可能不同。更换版本后，若原先用的是自定义连接，请先核对「连接设置」。[Microsoft 自托管指南](https://learn.microsoft.com/en-us/microsoft-edge/extensions/update/auto-update)
 
@@ -221,9 +225,13 @@ AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub�
 
 如果已能点击版本号自动更新，**无需重复安装**。首次设置时，先按[安装与连接](#安装与连接)加载 AEOMS，再单独下载上面的更新助手。把 `AEOMS-local-updater.zip` 原样保存在「下载」文件夹，下面的命令会自动解压。
 
-手动安装助手时，每台电脑用当前系统账户安装一次，需要 Python 3.9 或更新版本。如果还在使用 beta 0.5.6 或更早版本，请先[下载新版扩展][extension-zip]，解压覆盖原目录，再到 `edge://extensions` 重新加载扩展。
+手动安装助手时，每台电脑用当前系统账户安装一次，需要 Python 3.9 或更新版本。如果还在使用 beta 0.5.6 或更早版本，请先[下载新版扩展][extension-zip]，解压覆盖原目录，再到当前浏览器的扩展管理页重新加载扩展。
 
-#### 1. 在 Edge 找到「详细信息」
+#### 1. 在浏览器中找到「详细信息」
+
+**Chrome**　进入 `chrome://extensions/`，打开右上角的「开发者模式」，找到 AEOMS 并点击「详情」。下方配图以 Edge 为例。
+
+**Edge**
 
 1. 打开平时使用 AEOMS 的 Microsoft Edge。新建标签页，点击顶部地址栏，输入 `edge://extensions`，按回车。也可以点右上角的拼图图标「扩展」，再点「管理扩展」。
 2. 在「我的扩展」页面打开左侧的「开发人员模式」。如果已开启，保持原样。
@@ -238,7 +246,7 @@ AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub�
 | 要记下的内容 | 在哪里复制 | 怎么确认 |
 | --- | --- | --- |
 | 第一行，扩展目录 | 复制「加载位置」后面的完整文件夹路径。Windows 上常以 `C:\` 或 `D:\` 开头，Mac 上常以 `/Users/` 开头。 | 打开这个文件夹就能看到 `manifest.json`。路径到文件夹名为止，请勿附上文件名，也不要选 ZIP 或更新助手目录。 |
-| 第二行，扩展 ID | 只复制「ID」后面的 32 个小写字母，不要带上 `ID` 标签或空格。 | 字母范围是 `a` 到 `p`。如果复制的内容以 `cli_` 开头，那是飞书应用 ID，请回到 Edge 扩展详情页重找。 |
+| 第二行，扩展 ID | 只复制「ID」后面的 32 个小写字母，不要带上 `ID` 标签或空格。 | 字母范围是 `a` 到 `p`。如果复制的内容以 `cli_` 开头，那是飞书应用 ID，请回到浏览器扩展详情页重找。 |
 
 **Windows 路径显示不全时**，按 `Win + E` 打开文件资源管理器，找到当初加载的扩展文件夹。打开后确认能看到 `manifest.json`，按 `Alt + D` 选中地址栏，再按 `Ctrl + C` 复制完整路径。
 
@@ -260,7 +268,7 @@ AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub�
 ![Windows 操作示意图。按 Win 和 R 打开「运行」，输入 powershell，看到 PS 提示符后再运行安装命令](docs/images/update-powershell.png)
 
 3. 点击下方代码框右上角的复制按钮，或从 `& {` 一直选到最后一行的 `}` 并复制。在 PowerShell 窗口按 `Ctrl + V` 粘贴，按回车。**不用切换目录，命令默认从当前用户的 `Downloads` 文件夹读取助手 ZIP。**
-4. 看到「粘贴 Edge 显示的 AEOMS 扩展目录」时，粘贴记事本第一行的路径，按回车。
+4. 看到「粘贴浏览器显示的 AEOMS 扩展目录」时，粘贴记事本第一行的路径，按回车。
 5. 看到「粘贴 32 位扩展 ID」时，粘贴记事本第二行的 ID，按回车。看到「AEOMS 本机更新助手已安装」后，回到工作台，按下文的「在工作台启用一键更新」操作。
 
 ```powershell
@@ -271,7 +279,7 @@ AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub�
     }
     $helper = Join-Path (Split-Path -LiteralPath $zip) "AEOMS-local-updater"
     Expand-Archive -LiteralPath $zip -DestinationPath $helper -Force -ErrorAction Stop
-    $extension = (Read-Host "粘贴 Edge 显示的 AEOMS 扩展目录").Trim().Trim('"')
+    $extension = (Read-Host "粘贴浏览器显示的 AEOMS 扩展目录").Trim().Trim('"')
     $extensionId = (Read-Host "粘贴 32 位扩展 ID").Trim()
     py -3 "$helper\tools\aeoms_local_update.py" install --extension-directory $extension --extension-id $extensionId
 }
@@ -282,7 +290,7 @@ AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub�
 - **找不到 ZIP**。检查文件名和保存位置，把 `$zip` 改成助手 ZIP 的完整路径。
 - **`can't open file ...\tools\aeoms_local_update.py`**。Python 没找到安装脚本。确认已下载更新助手，再运行上面的整段命令。
 - **找不到 `py` 命令**。运行 `python --version`。如果显示 Python 3.9 或更高版本，把安装命令最后的 `py -3` 换成 `python`。两个命令都不可用时，请先[安装 Python](https://www.python.org/downloads/windows/)，再重新打开 PowerShell。
-- **目录与 Edge 显示的扩展 ID 不一致**。回到同一张 AEOMS 卡片的「详细信息」，重新复制路径和 ID。移动扩展文件夹后 ID 可能会变。
+- **目录与浏览器显示的扩展 ID 不一致**。回到同一张 AEOMS 卡片的「详细信息」，重新复制路径和 ID。移动扩展文件夹后 ID 可能会变。
 
 ##### macOS 终端
 
@@ -292,7 +300,7 @@ AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub�
 ![Mac 操作示意图。按 Command 和空格键搜索「终端」，粘贴命令后依次输入扩展目录和 ID](docs/images/update-mac-terminal.png)
 
 3. 点击下方代码框右上角的复制按钮，或从第一行的 `(` 复制到最后一行的 `)`。回到「终端」，按 `⌘ Command + V` 粘贴，按回车。**不用切换目录，也不用输入管理员密码。**
-4. 看到「粘贴 Edge 显示的 AEOMS 扩展目录」时，粘贴备忘录第一行的完整路径，按回车。路径里有空格也可以直接粘贴，无需加引号。
+4. 看到「粘贴浏览器显示的 AEOMS 扩展目录」时，粘贴备忘录第一行的完整路径，按回车。路径里有空格也可以直接粘贴，无需加引号。
 5. 看到「粘贴 32 位扩展 ID」时，粘贴备忘录第二行的 ID，按回车。看到「AEOMS 本机更新助手已安装」后，回到工作台，按下文的「在工作台启用一键更新」操作。
 
 ```sh
@@ -305,7 +313,7 @@ AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub�
         echo "请先把 AEOMS-local-updater.zip 下载到「下载」文件夹。"
         exit 1
     fi
-    printf '粘贴 Edge 显示的 AEOMS 扩展目录，然后按回车：'
+    printf '粘贴浏览器显示的 AEOMS 扩展目录，然后按回车：'
     IFS= read -r extension || exit 1
     printf '粘贴 32 位扩展 ID，然后按回车：'
     IFS= read -r extension_id || exit 1
@@ -315,9 +323,9 @@ AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub�
 
 - **找不到更新助手**。在「访达」按 `⌥ Option + ⌘ Command + L` 打开「下载」，检查文件名。若浏览器已自动解压，保留其中含有 `tools` 的 `AEOMS-local-updater` 文件夹即可。
 - **找不到 `python3` 或版本过低**。请先[安装 macOS 版 Python](https://www.python.org/downloads/macos/)，重新打开「终端」后再检查版本。
-- **目录与 Edge 显示的扩展 ID 不一致**。按第 2 步用「访达」复制完整路径，再核对同一张卡片上的 ID。请勿直接拖入文件夹，终端可能给空格加上额外的反斜杠。
+- **目录与浏览器显示的扩展 ID 不一致**。按第 2 步用「访达」复制完整路径，再核对同一张卡片上的 ID。请勿直接拖入文件夹，终端可能给空格加上额外的反斜杠。
 
-上面的命令适用于 Edge 稳定版。使用 Edge Beta、Dev 或 Canary 时，在 `python3` 那一行的末尾分别加上 ` --channel beta`、` --channel dev` 或 ` --channel canary`，保留最后一行的右括号。
+macOS 修订版更新助手默认注册 Edge 和 Chrome 稳定版。原版仅注册 Edge。若只为 Edge Beta、Dev 或 Canary 安装，在 `python3` 那一行的末尾分别加上 ` --channel beta`、` --channel dev` 或 ` --channel canary`，保留最后一行的右括号。
 
 #### 4. 在工作台启用一键更新
 
@@ -331,6 +339,6 @@ AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub�
 
 1. 修改 `manifest.json` 的 `version` 和 `version_name`，再更新文首的 `## 本次更新（版本显示名）`。括号中填入完整的 `version_name`，下方用短横线列出本版改动。运行测试后提交。版本不符或缺少更新条目时，打包脚本会在签名前停止。
 2. 使用保存在仓库之外的同一把发行签名私钥运行 `python3 tools/package_release.py --signing-key /安全目录/发行签名.pem --output-dir dist --tag v版本号`。
-3. 在装有 uv、NSIS 和 Xcode 命令行工具的 Mac 上运行 `python3 tools/build_installers.py`。检查两个安装包和 `SHA256SUMS.txt`。在 GitHub 创建对应版本的 Release，上传 `AEOMS-Setup.exe`、`AEOMS-Setup.pkg`、校验文件、扩展 ZIP、CRX 和 `AEOMS-local-updater.zip`。更新助手 ZIP 应保留 `tools/` 目录及安装脚本、校验模块和打包模块。
-4. 每次发布新版，**Release label 选 Latest，保持 Pre-release 未选中**。如果页面只提供 None 和 Pre-release，选 None 并勾选「Set as the latest release」。即使插件的显示版本带有 beta，也按此规则发布。
+3. 先按[签名申请模板](docs/signing-request.md)落实发行身份。在 Mac 上构建并公证安装包，再到 Windows 签名机上签名、验签，并生成最终的 `SHA256SUMS.txt`。具体命令和验收步骤见[安装包签名与发布验收](docs/signing.md)。本地测试用 `python3 tools/build_installers.py --unsigned-test`，请勿发布 `dist/unsigned-test/` 下的文件。
+4. 在对应版本的 GitHub Release 上传签名后的 `AEOMS-Setup.exe`、`AEOMS-Setup.pkg`、校验清单、扩展 ZIP、CRX 和 `AEOMS-local-updater.zip`。更新助手 ZIP 应保留 `tools/` 目录及安装脚本、校验模块和打包模块。**Release label 选 Latest，保持 Pre-release 未选中**。如果页面只提供 None 和 Pre-release，选 None 并勾选「Set as the latest release」。即使插件的显示版本带有 beta，也按此规则发布。
 5. 发布后打开 [Latest](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/latest)，确认跳转到本次标签，并在[最新发行信息](https://api.github.com/repos/JiinGalaxy/LarkGaiaAttendnceException/releases/latest)中核对 `prerelease` 为 `false`。下载附件并核对校验值后，检查 README 文首的版本号以及 `[extension-zip]`、`[updater-zip]` 两个最新版本下载地址，再将 `version.json` 和 `update.xml` 更新到主分支的 `releases/` 目录。请勿把签名私钥、个人登录信息或真实考勤数据提交到 GitHub。

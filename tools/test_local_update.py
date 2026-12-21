@@ -200,6 +200,11 @@ class LocalUpdaterTest(unittest.TestCase):
                          f'Library/Application Support/Microsoft Edge/NativeMessagingHosts/{HOST_NAME}.json')
         manifest = json.loads(registered.read_text())
         self.assertEqual(manifest['allowed_origins'], [self.origin])
+        chrome = home / 'Library/Application Support/Google/Chrome/NativeMessagingHosts' / (HOST_NAME + '.json')
+        self.assertEqual(json.loads(chrome.read_text()), manifest)
+        alternate = home / 'beta-only'
+        install_host(self.extension, self.extension_id, 'beta', home=alternate)
+        self.assertFalse((alternate / chrome.relative_to(home)).exists())
         launcher = Path(manifest['path'])
         self.assertTrue(launcher.is_file())
         self.assertTrue(launcher.stat().st_mode & 0o100)

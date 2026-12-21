@@ -1,8 +1,9 @@
-"""Build offline, per-user Edge installers from the verified AEOMS CRX on macOS."""
+"""Build per-user Chrome and Edge installers from the verified AEOMS CRX on macOS."""
 import argparse
 import hashlib
 import json
 from pathlib import Path
+import plistlib
 import shutil
 import subprocess
 import tempfile
@@ -11,6 +12,7 @@ from zipfile import ZipFile
 
 from aeoms_update_package import write_verified_release
 from package_release import PROJECT
+from sign_installers import MacSigning, checksums, digest
 
 TOOLS = Path(__file__).resolve().parent
 TEMPLATES = TOOLS / 'setup'
@@ -45,7 +47,34 @@ def windows(work, payload, cache, dist, version):
     shutil.rmtree(runtime)
 
 
-def macos(work, payload, cache, dist, version):
+def mac_app(work, payload, version, signing):
+    app = payload / 'AEOMS.app'
+    contents = app / 'Contents'
+    (contents / 'MacOS').mkdir(parents=True)
+    (contents / 'Info.plist').write_bytes(plistlib.dumps({
+        'CFBundleIdentifier': 'com.aeoms.workbench', 'CFBundleExecutable': 'AEOMS',
+        'CFBundleName': 'AEOMS', 'CFBundlePackageType': 'APPL', 'LSUIElement': True,
+        'CFBundleVersion': version, 'CFBundleShortVersionString': version,
+        'LSMinimumSystemVersion': '11.0',
+    }))
+    binaries = []
+    for arch in ('arm64', 'x86_64'):
+        binary = str(work / f'launcher-{arch}')
+        subprocess.run(['xcrun', 'swiftc', '-O', '-target', f'{arch}-apple-macosx11.0',
+                        str(TEMPLATES / 'Browser.swift'), str(TEMPLATES / 'main.swift'),
+                        '-o', binary], check=True)
+        binaries.append(binary)
+    subprocess.run(['xcrun', 'lipo', '-create', *binaries, '-output', str(contents / 'MacOS/AEOMS')],
+                   check=True)
+    if signing:
+        signing.sign(app)
+    else:
+        # Local execution on Apple silicon. No publisher identity or system trust.
+        subprocess.run(['codesign', '--force', '--sign', '-', str(app)], check=True)
+
+
+def macos(work, payload, cache, dist, version, signing):
+    mac_app(work, payload, version, signing)
     for cpu in ('aarch64', 'x86_64'):
         build = f'cpython-{PYTHON}-macos-{cpu}-none'
         subprocess.run(['uv', 'python', 'install', '--install-dir', str(cache / 'rt'),
@@ -56,26 +85,48 @@ def macos(work, payload, cache, dist, version):
         shutil.copy2(source / 'bin/python3.13', dest / 'bin/python3.13')
         shutil.copytree(source / 'lib', dest / 'lib', symlinks=True,
                         ignore=shutil.ignore_patterns('site-packages', '__pycache__', '*.pyc'))
+        if signing:
+            signing.sign_runtime(dest)
     scripts = work / 'scripts'
     scripts.mkdir()
     render('postinstall', scripts / 'postinstall', version)
     (scripts / 'postinstall').chmod(0o755)
     render('distribution.xml', work / 'distribution.xml', version)
+    resources = work / 'resources'
+    resources.mkdir()
+    shutil.copy2(TEMPLATES / 'finish.html', resources)
+    # Never relocate the app into an existing desktop shortcut or a previous version.
+    (work / 'components.plist').write_bytes(plistlib.dumps([{
+        'RootRelativeBundlePath': 'AEOMS.app', 'BundleIsRelocatable': False,
+        'BundleIsVersionChecked': True, 'BundleOverwriteAction': 'upgrade',
+    }]))
     subprocess.run(['pkgbuild', '--root', str(payload), '--identifier', 'com.aeoms.setup',
+                    '--component-plist', 'components.plist',
                     '--version', version, '--ownership', 'recommended', '--scripts', str(scripts),
                     '--install-location', f'/Library/Application Support/AEOMS/Setup/{version}',
                     'AEOMS.pkg'], cwd=work, check=True)
+    package = work / 'AEOMS-Setup.pkg'
+    options = ['--sign', signing.installer, '--timestamp'] if signing else []
     subprocess.run(['productbuild', '--distribution', 'distribution.xml', '--package-path', '.',
-                    '--resources', str(TEMPLATES), str(dist / 'AEOMS-Setup.pkg')], cwd=work, check=True)
+                    '--resources', str(resources), *options, str(package)], cwd=work, check=True)
+    if signing:
+        signing.notarize(package)
+    shutil.copy2(package, dist / package.name)
 
 
-def build(dist, cache):
+def build(dist, cache, signing):
     cache.mkdir(exist_ok=True, parents=True)
     version = json.loads((dist / 'version.json').read_bytes())['version']
     if version != json.loads((TOOLS.parent / 'manifest.json').read_bytes())['version']:
         raise ValueError('Rebuild the signed extension before packaging')
+    output = dist / ('for-signing' if signing else 'unsigned-test')
+    if signing and output.exists():
+        raise ValueError('请先归档上次的 for-signing 目录，避免覆盖或混用发行文件。')
+    # Finder can add metadata to bundles in synced Documents folders during signing.
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
+        staged = work / 'installers'
+        staged.mkdir()
         payload = work / 'payload'
         (payload / 'tools').mkdir(parents=True)
         crx = dist / (PROJECT + '.crx')
@@ -85,20 +136,34 @@ def build(dist, cache):
             shutil.copy2(file, payload)
         for module in (*MODULES, 'aeoms_setup.py'):
             shutil.copy2(TOOLS / module, payload / 'tools')
-        with ZipFile(dist / 'AEOMS-local-updater.zip', 'w', compression=8) as archive:
+        for file in (crx, dist / (PROJECT + '.zip')):
+            shutil.copy2(file, staged)
+        with ZipFile(staged / 'AEOMS-local-updater.zip', 'w', compression=8) as archive:
             for module in MODULES:
                 archive.write(TOOLS / module, 'tools/' + module)
-        windows(work, payload, cache, dist, version)
-        macos(work, payload, cache, dist, version)
-        names = ['AEOMS-Setup.exe', 'AEOMS-Setup.pkg', 'AEOMS-local-updater.zip', PROJECT+'.crx', PROJECT+'.zip']
-        (dist / 'SHA256SUMS.txt').write_text(''.join(
-            f'{hashlib.sha256((dist / name).read_bytes()).hexdigest()}  {name}\n' for name in names),
-            encoding='ascii')
+        windows(work, payload, cache, staged, version)
+        macos(work, payload, cache, staged, version, signing)
+        if signing:
+            print('请在审批记录中留存 Windows 待签名文件 SHA-256', digest(staged / 'AEOMS-Setup.exe'))
+            shutil.move(str(staged), str(output))
+        else:
+            checksums(staged)
+            output.mkdir(exist_ok=True)
+            for path in staged.iterdir():
+                shutil.move(str(path), output / path.name)
+    print('尚未完成 Windows 签名。' if signing else '未签名的本地测试包，请勿发布。', output)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--dist', type=Path, default=TOOLS.parent / 'dist')
     parser.add_argument('--cache', type=Path, default=Path.home() / 'Library/Caches/AEOMS-build')
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--mac-team', help='Apple Developer ID Team ID')
+    mode.add_argument('--unsigned-test', action='store_true', help='Local test only, without distribution signatures')
+    parser.add_argument('--notary-profile', help='notarytool Keychain profile')
     args = parser.parse_args()
-    build(args.dist.resolve(), args.cache.resolve())
+    if bool(args.mac_team) != bool(args.notary_profile):
+        parser.error('--mac-team and --notary-profile must be supplied together')
+    signing = None if args.unsigned_test else MacSigning(args.mac_team, args.notary_profile)
+    build(args.dist.resolve(), args.cache.resolve(), signing)
