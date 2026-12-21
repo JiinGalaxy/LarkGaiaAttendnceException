@@ -351,6 +351,10 @@ export function findLeaveConflicts(period, forms) {
 export const lateTransferLimits = Object.freeze(Array.from({ length: 16 }, (_, index) => (index + 1) * 30));
 export const defaultLateTransferLimit = 60;
 
+export function lateMinutes(row) {
+  return (toTime(row.end) - toTime(row.start)) / 60_000;
+}
+
 export function planLateTransfers(rows, period, forms, checkCorrection = () => '', maxLateMinutes = defaultLateTransferLimit) {
   const entries = [];
   const skipped = [];
@@ -362,7 +366,7 @@ export function planLateTransfers(rows, period, forms, checkCorrection = () => '
     const types = normalizedExceptionTypes(row);
     if (!types.length || !types.every(type => lateType.test(type))) continue;
     // Apply the lateness limit before rounding to the A02 leave increment.
-    if (toTime(row.end) - toTime(row.start) > maxLateMinutes * 60_000) continue;
+    if (lateMinutes(row) > maxLateMinutes) continue;
     const plan = planLeavePeriod(row, 'transfer');
     if (!plan || findLeaveConflicts(plan, forms).length) continue;
     const reason = checkCorrection(row) ||

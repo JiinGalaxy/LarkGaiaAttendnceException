@@ -22,6 +22,7 @@ import {
   punchActionTimes, punchCorrectionTimes, punchFormsForRow, sortProcessingForms, STATUS_LABELS,
 } from './we-time-model.mjs';
 import { createApprovalPanel } from './approval-panel.mjs';
+import { mountTransferSettings, readTransferRules, reviewTransferReasons } from './transfer-reasons.mjs';
 import { createAttendanceCalendar } from './attendance-calendar.mjs';
 import { createBridgeWeather } from './bridge-weather.mjs';
 import { mountExtensionUpdate } from './extension-update.mjs';
@@ -745,6 +746,7 @@ function syncLeaveSelection() {
   ui.batchStart.disabled = locked || count === 0;
   const autoLocked = locked || !attendanceSnapshot || snapshotTabId === null;
   ui.autoStart.disabled = autoLocked;
+  byId('transfer-settings').disabled = autoLocked;
   ui.autoLimit.disabled = autoLocked;
   ui.batchCount.textContent = `已选 ${count} 条异常`;
 }
@@ -1674,7 +1676,7 @@ async function submitLeaveBatch(batch) {
         entry.message = `已跳过，${correction}。`;
         continue;
       }
-      const action = validateLeaveRequest(entry, snapshot, kind, batch.description);
+      const action = validateLeaveRequest(entry, snapshot, kind, batch.automatic ? entry.description : batch.description);
       const batchConflict = action?.row && findLeaveConflicts(action.row, acceptedPeriods).length > 0;
       if (!action || action.error || batchConflict) {
         entry.state = 'skipped';
@@ -1812,10 +1814,6 @@ function updateTransferHint() {
   ui.autoStart.title = `预览${lateTransferScope(Number(ui.autoLimit.value))}的记录，确认后申请调休假（A02）`;
 }
 
-function batchDescription(automatic) {
-  return ui.batchDescription.value.trim() || (automatic ? '迟到申请调休' : '');
-}
-
 function dismissLeaveBatch() {
   leaveBatchReview = null;
   ui.calendarBatchDialog.close();
@@ -1831,9 +1829,9 @@ function batchReviewSummary({ entries, automatic, kind, description, maxLateMinu
   } else {
     lines.push(`共 ${entries.length} 条 · ${leaveKinds[kind]}`);
   }
-  lines.push(`请假说明 ${description || '按每笔时长填写'}`, '',
+  if (automatic) lines.push('实际扣减以 WE-Time 试算为准。请逐笔核对详细说明。');
+  else lines.push(`请假说明 ${description || '按每笔时长填写'}`, '',
     ...entries.map(({ plan }) => displayInterval(plan.start, plan.end)));
-  if (automatic) lines.push('', '总时长按申请时段估算，实际扣减以 WE-Time 试算为准。');
   if (skipped.length) lines.push('', '以下记录不提交', ...skipped.map(({ row, reason }) => `${row.start} · ${reason}`));
   return lines.join('\n');
 }
@@ -1845,7 +1843,7 @@ async function startLeaveBatch(automatic) {
   if (!Object.hasOwn(leaveKinds, kind)) return;
   const maxLateMinutes = automatic ? Number(ui.autoLimit.value) : null;
   if (automatic && !lateTransferLimits.includes(maxLateMinutes)) return;
-  const description = batchDescription(automatic);
+  const description = automatic ? '' : ui.batchDescription.value.trim();
   if (description.length > descriptionLimit) {
     notify('请假说明最多 200 字。', 'warning');
     return;
@@ -1864,6 +1862,14 @@ async function startLeaveBatch(automatic) {
   if (!automatic && !calendar) return runLeaveRequests(batch);
 
   leaveBatchReview = { snapshot: attendanceSnapshot, batch };
+  byId('transfer-review').replaceChildren();
+  byId('transfer-review').hidden = byId('transfer-review-notice').hidden = !automatic;
+  ui.calendarBatchConfirm.disabled = false;
+  if (automatic) {
+    const rules = readTransferRules();
+    leaveBatchReview.rules = JSON.stringify(rules);
+    leaveBatchReview.descriptions = reviewTransferReasons(entries, rules);
+  }
   ui.calendarBatchTitle.textContent = automatic ? '一键调休' : '核对批量请假';
   ui.calendarBatchConfirm.textContent = automatic ? '确认提交' : '确认批量提交';
   ui.calendarBatchSummary.textContent = batchReviewSummary(batch, skipped);
@@ -1873,15 +1879,22 @@ async function startLeaveBatch(automatic) {
 async function confirmLeaveBatch() {
   const reviewed = leaveBatchReview;
   if (!reviewed || !ui.calendarBatchDialog.open || busy || requiresRefresh) return;
-  dismissLeaveBatch();
   const { snapshot, batch } = reviewed;
   if (activeView !== 'attendance' || snapshot !== attendanceSnapshot || snapshotTabId !== batch.tabId ||
-      (batch.automatic && batch.maxLateMinutes !== Number(ui.autoLimit.value)) ||
-      (!batch.automatic && (!calendarVisible() || batch.kind !== ui.batchKind.value)) ||
-      batch.description !== batchDescription(batch.automatic)) {
+      (batch.automatic && (batch.maxLateMinutes !== Number(ui.autoLimit.value) ||
+        reviewed.rules !== JSON.stringify(readTransferRules()))) ||
+      (!batch.automatic && (!calendarVisible() || batch.kind !== ui.batchKind.value ||
+        batch.description !== ui.batchDescription.value.trim()))) {
+    dismissLeaveBatch();
     notify('批量请假内容已变化，请重新核对。', 'warning');
     return;
   }
+  if (batch.automatic) {
+    const descriptions = reviewed.descriptions();
+    if (!descriptions) return;
+    batch.entries.forEach((entry, i) => { entry.description = descriptions[i]; });
+  }
+  dismissLeaveBatch();
   const current = batch.automatic ? automaticTransferReview(batch.maxLateMinutes).entries : leaveBatchEntries(batch.kind, true);
   if (current.length !== batch.entries.length || !current.every(({ row, plan, calendarSlot }, index) => {
     const entry = batch.entries[index];
@@ -2116,7 +2129,7 @@ function setupBackgroundMotion(syncBridge) {
 
 async function reloadExtensionWhenIdle(_version, prepare) {
   const idle = () => !busy && awaitingLogin === null && !ui.dialog.open &&
-    !ui.calendarBatchDialog.open && !ui.estimateDialog.open && !byId('approval-dialog').open;
+    !ui.calendarBatchDialog.open && !byId('transfer-settings-dialog').open && !ui.estimateDialog.open && !byId('approval-dialog').open;
   if (!idle() || !navigator.locks || typeof chrome.runtime.reload !== 'function') return false;
   const options = { ifAvailable: true };
   return navigator.locks.request('we-time-batch-leave', options, async leaveLock => {
@@ -2225,6 +2238,7 @@ ui.autoLimit.addEventListener('change', () => {
   updateTransferHint();
   if (ui.notice.dataset.source === 'auto-transfer') notify('');
 });
+mountTransferSettings(() => notify('一键调休的请假理由已保存。', '', 'auto-transfer'));
 ui.autoStart.addEventListener('click', () => startLeaveBatch(true));
 ui.calendarBatchCancel.addEventListener('click', dismissLeaveBatch);
 ui.calendarBatchConfirm.addEventListener('click', confirmLeaveBatch);

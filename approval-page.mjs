@@ -205,7 +205,7 @@ async function approvalPage(command) {
       const name = text(field.children[0]);
       const value = rawText(field.children[field.children.length - 1]);
       return field.children.length > 1 ? [name.replace(/[:：]$/, ''), value] :
-        (rawText(field).match(/^([^:：]+)[:：]\s*([\s\S]+)$/)?.slice(1) ?? []);
+        (rawText(field).match(/^([^:：]+)[:：]\s*([\s\S]*)$/)?.slice(1) ?? []);
     });
     const fieldValue = pattern => fields.find(([name, value]) => value && pattern.test(normalize(name)))?.[1] ?? '';
     const valueOf = pattern => normalize(fieldValue(pattern));
@@ -221,12 +221,15 @@ async function approvalPage(command) {
     const number = valueOf(/^(?:form (?:no\.?|number)|request (?:no\.?|number)|单据编号|单号|表单编号)$/i);
     const summary = valueOf(/^(?:duration|(?:total )?hours|计假时长|请假时长|时长|时数)$/i);
     const reason = fieldValue(/^(?:reason|leave reason|reason for leave|abnormal reason|异常原因|原因|请假原因|申请原因)$/i);
-    const description = fieldValue(/^(?:detailed description|description|详细描述|详细说明|说明|请假说明)$/i);
+    const descriptionLabel = /^(?:detailed description|description|详细描述|详细说明|说明|请假说明)$/i;
+    const description = fieldValue(descriptionLabel);
+    const blankLeave = /^(?:leave request form|请假申请单)(?:$| - )/i.test(title) &&
+      fields.some(([name, value]) => descriptionLabel.test(normalize(name)) && value === '');
     const id = JSON.stringify([title, applicant, number, period]);
     if (id.length > 1500) return null;
     return { card, item: { id, title, applicant, ...(period ? { period } : {}), ...(summary ? { summary } : {}),
       ...(employeeNumber ? { employeeNumber } : {}),
-      ...(reason ? { reason } : {}), ...(description ? { description } : {}) } };
+      ...(reason ? { reason } : {}), ...(description || blankLeave ? { description } : {}) } };
   }
 
   function checkbox(card) {

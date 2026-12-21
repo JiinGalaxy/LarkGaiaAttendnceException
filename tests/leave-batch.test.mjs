@@ -2494,8 +2494,9 @@ for (const savedTheme of ['bridge', 'lunar', 'minimal']) {
     assert.match(summary, /2 天异常，共请调休假 2 小时。是否提交？/);
     assert.match(summary, /3 笔/);
     assert.match(summary, /A02/);
-    assert.match(summary, /2026-11-26 09:00.*09:30/);
-    assert.doesNotMatch(summary, /2026-11-2[34]/);
+    const dates = byId('transfer-review').querySelectorAll('strong').map(n => n.textContent).join(' ');
+    assert.match(dates, /2026-11-26 09:00.*09:30/);
+    assert.doesNotMatch(dates, /2026-11-2[34]/);
     assert.deepEqual(entry.steps, ['read']);
     await byId('calendar-batch-cancel').click();
     assert.equal(byId('calendar-batch-dialog').open, false);
@@ -2543,7 +2544,14 @@ test('one-click transfer previews and submits only lateness within the selected 
   assert.match(summary.textContent, /迟到不超过 2 小时/);
   assert.doesNotMatch(summary.textContent, /2026-11-2[23]/);
   assert.deepEqual(entry.apiRequests, []);
+  assert.equal(byId('calendar-batch-confirm').disabled, true);
+  const manual = byId('transfer-review').querySelectorAll('input')[2];
+  assert.equal(manual.value, '');
+  manual.value = '临时有事';
+  await manual.dispatch('input');
+  assert.equal(byId('calendar-batch-confirm').disabled, false);
   await byId('calendar-batch-confirm').click();
+  assert.equal(entry.apiRequests[2].description, '临时有事');
   assert.deepEqual(entry.apiRequests.map(({ row, kind }) => [row.date, kind]), [
     [newer, 'transfer'], [older, 'transfer'], ['2026-11-24', 'transfer'],
   ]);
@@ -2560,7 +2568,8 @@ test('automatic transfers confirm once, submit A02 sequentially and refresh once
   byId('batch-leave-description').value = '  申请调休  ';
   await byId('leave-auto-start').click();
   assert.match(byId('calendar-batch-summary').textContent, /2 天异常，共请调休假 1\.5 小时/);
-  assert.match(byId('calendar-batch-summary').textContent, /申请调休/);
+  assert.deepEqual(byId('transfer-review').querySelectorAll('input').map(n => n.value),
+    ['交通拥堵', '个人原因请假1小时']);
   assert.equal(entry.apiRequests.length, 0);
   const submission = byId('calendar-batch-confirm').click();
   try {
@@ -2573,7 +2582,7 @@ test('automatic transfers confirm once, submit A02 sequentially and refresh once
     await submission;
   }
   assert.deepEqual(entry.apiRequests.map(({ kind, row, description }) => [kind, row.end, description]), [
-    ['transfer', newer + ' 09:30', '申请调休'], ['transfer', older + ' 10:00', '申请调休'],
+    ['transfer', newer + ' 09:30', '交通拥堵'], ['transfer', older + ' 10:00', '个人原因请假1小时'],
   ]);
   assert.deepEqual(entry.steps, ['read', 'read', 'api ' + newer, 'api ' + older, 'read']);
   assert.equal(entry.readOptions[1].refreshForms, true);
@@ -2610,11 +2619,11 @@ test('automatic transfers use the official read APIs and only submit the reviewe
   const { byId } = entry;
   await byId('leave-auto-start').click();
   assert.match(byId('calendar-batch-summary').textContent, /2 天异常，共请调休假 1 小时/);
-  assert.match(byId('calendar-batch-summary').textContent, /迟到申请调休/);
+  assert.equal(byId('transfer-review').querySelectorAll('input')[0].value, '交通拥堵');
   entry.addOfficialForm(existingLeave);
   await byId('calendar-batch-confirm').click();
   assert.deepEqual(entry.apiRequests.map(({ row, kind, description }) => [row.date, kind, description]),
-    [[older, 'transfer', '迟到申请调休']]);
+    [[older, 'transfer', '交通拥堵']]);
   assert.equal(entry.attendanceApiCalls.filter(request => request.op === 'exception-details').length, 3);
   assert.match(byId('leave-queue-status').textContent, /已提交 1 · 已跳过 1/);
 });
@@ -2626,6 +2635,7 @@ test('automatic transfers discard stale reviews and keep manual calendar selecti
   await byId('calendar-leave-select-all').click();
   await byId('leave-auto-start').click();
   byId('batch-leave-description').value = '新的说明';
+  window.localStorage.setItem('aeoms-transfer-reasons-v1', '[]');
   await byId('calendar-batch-confirm').click();
   assert.match(byId('notice').textContent, /已变化/);
   assert.deepEqual(entry.steps, ['read']);
@@ -2714,6 +2724,9 @@ test('one-click transfer describes the selected limit and requires a fresh previ
   assert.match(summary, /1 天异常，共请调休假 8 小时/);
   assert.match(summary, /WE-Time 试算/);
   assert.doesNotMatch(summary, /17:01/);
+  const field = byId('transfer-review').querySelectorAll('input')[0];
+  field.value = '调休';
+  await field.dispatch('input');
   limit.value = '120';
   await limit.dispatch('change');
   await byId('calendar-batch-confirm').click();
@@ -2740,4 +2753,70 @@ test('estimate dialog reads on demand, can close and refreshes without submittin
     assert.equal(byId('estimate-dialog').open, false);
   }
   assert.equal(work.apiRequests.length + work.requests.length, 0);
+});
+
+test('reason settings sort, trial, undo, save and match each actual delay with the smallest covering limit', async t => {
+  const entry = await workbench(t, { leaveApi: 'accepted', exceptionRows: [
+    { ...exceptions[0], actual: '09:49' }, { ...exceptions[1], actual: '09:30' },
+  ] });
+  await entry.whenIdle();
+  const { byId } = entry;
+  const open = () => byId('transfer-settings').click();
+  const rows = () => byId('transfer-rule-list').children;
+  const preview = () => byId('transfer-review').querySelectorAll('input');
+  await open();
+  assert.equal(byId('transfer-trial-hours').textContent, '1 小时');
+  assert.equal(byId('transfer-trial-result').textContent, '个人原因请假1小时');
+  await rows()[1].children[2].click();
+  assert.equal(byId('transfer-trial-result').textContent, '家里有事需要处理');
+  await byId('transfer-rule-undo').click();
+  assert.equal(rows()[1].dataset.matched, 'true');
+  await rows()[1].children[2].click();
+  await byId('transfer-rule-save').click();
+  await byId('leave-auto-start').click();
+  assert.deepEqual(preview().map(f => f.value), ['家里有事需要处理', '交通拥堵']);
+  await byId('calendar-batch-cancel').click();
+  await open();
+  await byId('transfer-rule-add').click();
+  const [limit, input] = rows()[1].children;
+  assert.equal(limit.value, '60');
+  assert.equal(limit.children[0].disabled, true);
+  assert.equal(byId('transfer-rule-save').disabled, true);
+  input.value = '  新增理由  ';
+  await input.dispatch('input');
+  assert.equal(byId('transfer-trial-result').textContent, '新增理由');
+  await byId('transfer-rule-save').click();
+  await open();
+  await rows()[1].children[2].click();
+  await byId('transfer-rule-cancel').click();
+  await byId('leave-auto-start').click();
+  assert.deepEqual(preview().map(f => f.value), ['新增理由', '交通拥堵']);
+  preview()[1].value = '  ';
+  await preview()[1].dispatch('input');
+  assert.equal(byId('calendar-batch-confirm').disabled, true);
+  assert.deepEqual(entry.apiRequests, []);
+  preview()[1].value = '仅本次修改';
+  await preview()[1].dispatch('input');
+  await byId('calendar-batch-confirm').click();
+  assert.deepEqual(entry.apiRequests.map(r => r.description), ['新增理由', '仅本次修改']);
+  await open();
+  assert.equal(rows()[0].children[1].value, '交通拥堵');
+});
+
+test('all defaults can be removed and empty or unreadable rules require manual review', async t => {
+  const entry = await workbench(t, { leaveApi: 'accepted' });
+  await entry.whenIdle();
+  const { byId } = entry;
+  await byId('transfer-settings').click();
+  for (let i = 0; i < 3; i++) await byId('transfer-rule-list').children[0].children[2].click();
+  await byId('transfer-rule-save').click();
+  assert.equal(window.localStorage.getItem('aeoms-transfer-reasons-v1'), '[]');
+  for (const value of ['[]', '{', '[{"max":30,"text":"a"},{"max":30,"text":"b"}]']) {
+    window.localStorage.setItem('aeoms-transfer-reasons-v1', value);
+    await byId('leave-auto-start').click();
+    assert.equal(byId('calendar-batch-confirm').disabled, true);
+    assert.ok(byId('transfer-review').querySelectorAll('input').every(field => !field.value));
+    await byId('calendar-batch-cancel').click();
+  }
+  assert.deepEqual(entry.apiRequests, []);
 });

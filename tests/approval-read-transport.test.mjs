@@ -250,3 +250,10 @@ test('monthly history uses the calendar month, signed status filters and history
   }
   assert.equal(site.calls[2].params.RequestSource, 2);
 });
+
+test('leave detail preserves explicitly null notes as blank without inventing a missing field', async () => {
+  const query = { op: 'approval-detail', formType: leave, processId: 'P1', workItemId: 'W1' };
+  const read = async fields => (await fixture({ [detail]: { formDetail: fields } }).call(query)).data.formDetail;
+  assert.equal((await read({ ReasonDetail: null })).ReasonDetail, '');
+  assert.equal((await read({ Reason: '其他' })).ReasonDetail, undefined);
+});

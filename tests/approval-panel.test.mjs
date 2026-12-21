@@ -1453,3 +1453,67 @@ test('processed tab merges signed pages without actions, excludes last month and
   assert.equal(workbench.element('processed-rows').children.length, 0);
   assert.equal(workbench.writes, 0);
 });
+
+function flaggedQueue(t) {
+  const leave = (id, date, description) => ({ ...rejectionLeave, WorkItemId: id, ProcessId: 'leave-' + id,
+    EmpName: '申请人' + id, StartDate: date, EndDate: date, IsShowReasonDetail: 'Y', ReasonDetail: description });
+  const rows = [leave(1, '2026-12-31', '出行'), leave(2, '2026-12-07', '   '), leave(3, '2026-12-31', null),
+    leave(4, '2026-12-07', '有说明'), leave(5, '2026-12-07', undefined), rejectionCancellation];
+  const signed = [];
+  const workbench = fixture(t, { approvalRead({ op, workItemId }) {
+    if (op === 'approval-types') return { ok: true, data: [rejectionLeave.formType, rejectionCancellation.formType] };
+    if (op === 'approval-detail') return { ok: true, data: { formDetail: {
+      ReasonDetail: rows[Number(workItemId) - 1].ReasonDetail,
+    } } };
+    assert.equal(op, 'approval-pending');
+    const detail = rows.filter(r => !signed.some(s => s.WorkItemId === r.WorkItemId));
+    return { ok: true, data: { count: detail.length, detail } };
+  }, nativeResponse(request) {
+    if (request.operation === 'settings') return { ok: true, data: { workflows: [], approveOpinionMode: '0' } };
+    signed.push(...request.params.SignFormInfosByOldWorkFlow);
+    return { ok: true };
+  } });
+  return { workbench, rows, signed };
+}
+
+test('one-click rejection lists marked leave only once, preserves opt-outs and accepts an edited opinion', async t => {
+  const { workbench, signed } = flaggedQueue(t);
+  const ui = workbench.element;
+  await ui('refresh-approvals').emit('click');
+  const rows = ui('approval-rows').children;
+  assert.equal(rows.length, 6);
+  assert.equal(rows[0].className, 'approval-holiday-row');
+  assert.equal(rows[1].className, 'approval-blank-row');
+  assert.equal(rows[2].className, 'approval-holiday-row');
+  assert.equal(rows[2].children[5].textContent, '说明为空');
+  assert.equal(ui('approval-flagged').textContent, '一键驳回（3）');
+  await ui('approval-flagged').emit('click');
+  assert.match(ui('approval-preview-count').textContent, /其中 1 张同时/);
+  assert.equal(ui('approval-opinion').value, '不同意');
+  await ui('approval-dismiss').emit('click');
+  assert.deepEqual(signed, []);
+  await ui('approval-flagged').emit('click');
+  const checks = ui('approval-preview').children.map(line => line.children[0].children[0]);
+  assert.equal(checks.length, 3);
+  assert.ok(checks.every(c => c.checked));
+  for (const c of checks) { c.checked = false; await c.emit('change'); }
+  assert.equal(ui('approval-confirm').disabled, true);
+  await workbench.submit();
+  assert.deepEqual(signed, []);
+  for (const c of [checks[1], checks[2]]) { c.checked = true; await c.emit('change'); }
+  ui('approval-opinion').value = '请补充说明';
+  await workbench.submit();
+  assert.deepEqual(signed, [signedRow(2, '请补充说明'), signedRow(3, '请补充说明')]);
+  assert.equal(ui('approval-flagged').textContent, '一键驳回（1）');
+});
+
+test('one-click rejection stops before writing if an empty reason has since been filled in', async t => {
+  const { workbench, rows, signed } = flaggedQueue(t);
+  const ui = workbench.element;
+  await ui('refresh-approvals').emit('click');
+  await ui('approval-flagged').emit('click');
+  rows[1].ReasonDetail = '新说明';
+  await workbench.submit();
+  assert.deepEqual(signed, []);
+  assert.match(ui('approval-notice').textContent, /单据已变化/);
+});

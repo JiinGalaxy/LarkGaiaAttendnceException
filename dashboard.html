@@ -113,6 +113,8 @@
                       <span aria-hidden="true">迟到 ≤</span>
                       <select id="leave-auto-limit" aria-label="迟到时长上限" disabled></select>
                     </label>
+                    <button id="transfer-settings" type="button" class="button secondary compact"
+                      aria-haspopup="dialog" aria-controls="transfer-settings-dialog">请假理由设置</button>
                   </div>
                 </div>
               </div>
@@ -195,6 +197,8 @@
             <div class="actions">
               <button id="approval-agree" class="button primary" type="button" disabled>批量同意</button>
               <button id="approval-reject" class="button secondary" type="button" disabled>批量驳回</button>
+              <button id="approval-flagged" class="button secondary" type="button" disabled
+                aria-haspopup="dialog" aria-controls="approval-dialog">一键驳回（0）</button>
             </div>
           </div>
           <div class="table-scroll" role="region" aria-label="待审核单据" tabindex="0">
@@ -206,7 +210,7 @@
                   <th scope="col">申请人</th>
                   <th scope="col">时间 / 时段</th>
                   <th scope="col">请假原因</th>
-                  <th scope="col">详细描述</th>
+                  <th scope="col">详细说明</th>
                   <th scope="col">操作</th>
                 </tr>
               </thead>
@@ -253,9 +257,35 @@
       <button id="estimate-close" type="button" class="button secondary">关闭</button>
     </div>
   </dialog>
+  <dialog id="transfer-settings-dialog" aria-labelledby="transfer-settings-title">
+    <h2 id="transfer-settings-title">请假理由设置 <span class="muted">一键调休 · A02</span></h2>
+    <p class="muted">按实际迟到分钟数匹配能覆盖它的最短时限。理由填入「详细说明」，请假原因仍选「其他」。</p>
+    <div class="transfer-rules">
+      <div class="transfer-rule rule-heading"><span>迟到时长（含上限）</span><span>默认请假理由</span></div>
+      <div id="transfer-rule-list"></div>
+      <div class="rule-tools">
+        <button id="transfer-rule-add" type="button" class="button compact text-button">＋ 新增规则</button>
+        <button id="transfer-rule-undo" type="button" class="button compact text-button" hidden>撤销删除</button>
+        <span class="muted">0.5–8 小时，每半小时一档</span>
+      </div>
+    </div>
+    <p id="transfer-rule-error" role="alert"></p>
+    <div class="rule-trial">
+      <label>试算迟到时长<span><input id="transfer-trial" type="number" step="1" min="1" max="480" value="49"> 分钟</span></label>
+      <div>申请调休<strong id="transfer-trial-hours"></strong></div>
+      <div aria-live="polite"><span id="transfer-match"></span><strong id="transfer-trial-result"></strong></div>
+    </div>
+    <div class="dialog-actions">
+      <span class="muted">没有匹配规则时，提交前逐笔补填。</span>
+      <button class="button secondary" id="transfer-rule-cancel" type="button">取消</button>
+      <button class="button primary" id="transfer-rule-save" type="button">保存设置</button>
+    </div>
+  </dialog>
   <dialog id="calendar-batch-dialog" aria-labelledby="calendar-batch-title" aria-describedby="calendar-batch-summary">
     <h2 id="calendar-batch-title">核对批量请假</h2>
     <p id="calendar-batch-summary" class="muted"></p>
+    <div id="transfer-review" hidden></div>
+    <p class="muted" id="transfer-review-notice" role="status" hidden></p>
     <div class="dialog-actions">
       <button id="calendar-batch-cancel" class="button secondary" type="button" autofocus>取消</button>
       <button id="calendar-batch-confirm" class="button primary" type="button">确认批量提交</button>

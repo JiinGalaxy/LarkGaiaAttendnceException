@@ -208,16 +208,24 @@ function missingNotes(row, item) {
   return reason || description ? { reason, description } : null;
 }
 
-function readApprovalNotes(form, item, notes) {
-  const grouped = Array.isArray(form.List) ? form.List.flatMap(group => group?.Detail ?? []) : null;
+function readApprovalNotes(form, item, notes, header) {
+  const grouped = Array.isArray(form.List) && form.List.length ? form.List.flatMap(group => group?.Detail ?? []) :
+    Array.isArray(form.data) && form.data.length ? form.data : null;
   if (grouped && grouped.length !== 1) return null;
-  const applicant = form.List?.[0]?.EmpName ?? form.EmpName;
+  const applicant = form.List?.[0]?.EmpName ?? grouped?.[0]?.EmpName ?? form.EmpName;
   if (applicant && text(applicant) !== item.applicant) return unavailable();
   const data = grouped?.[0] ?? form;
   const reason = notes.reason && raw(data.Reason);
-  const description = notes.description && raw(item.native.formType === cancelType ? data.Remark : data.ReasonDetail);
+  const leave = item.native.formType === leaveType;
+  const description = notes.description && (leave
+    ? raw(data.ReasonDetail) || raw(form.ReasonDetail) || raw(header.List?.[0]?.Detail?.[0]?.ReasonDetail)
+    : raw(data.Remark));
   if (reason) item.detailReason = reason;
-  if (description) item.detailDescription = description;
+  // Preserve a verified empty field, but never treat a missing field or failed read as blank.
+  const explicitBlank = notes.description && leave &&
+    [data, form, header, header.List?.[0]?.Detail?.[0]].some(row =>
+      row?.ReasonDetail === null || (typeof row?.ReasonDetail === 'string' && !row.ReasonDetail.trim()));
+  if (description || explicitBlank) item.detailDescription = description || '';
   return item;
 }
 
@@ -263,7 +271,7 @@ async function readApprovalSnapshot(request, { includeExceptionTimes = true, inc
       const notes = includeDetails && missingNotes(row, item);
       if (!needsClock && !notes) continue;
       const detail = await readApprovalDetail(read, item);
-      const enriched = detail.error ? detail : needsClock ? readExceptionClock(detail.form, item) : readApprovalNotes(detail.form, item, notes);
+      const enriched = detail.error ? detail : needsClock ? readExceptionClock(detail.form, item) : readApprovalNotes(detail.form, item, notes, row);
       if (!enriched?.error) continue;
       if (!allowPartial || stopCodes.includes(enriched.error)) return { queue: enriched };
       missingDetails.push({ id: item.id, ...(needsClock ? { clock: true } : {}),

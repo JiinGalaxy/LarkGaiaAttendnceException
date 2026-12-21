@@ -210,3 +210,21 @@ test('an unrenderable form cannot prevent exact API readback or be mistaken for 
   assert.equal(result.unresolvedCount, 1);
   assert.equal((await readApprovalResultApi(request([{ ...unknownForm, WorkItemId: leave.WorkItemId }]), target)).approved, false);
 });
+
+test('distinguishes explicit blanks from unreadable, hidden, missing, or populated leave notes', async () => {
+  async function inspect(header, detail) {
+    return readApprovalApi(async command => {
+      if (command.op === 'approval-types') return success(authorized);
+      if (command.op === 'approval-pending') return success({ count: 1, detail: [{ ...leave, ReasonDetail: '', ...header }] });
+      return detail ? success({ formDetail: detail }) : { error: 'UNAVAILABLE' };
+    }, { allowPartial: true });
+  }
+  const failed = await inspect({}, null);
+  assert.equal(failed.complete, false);
+  assert.equal(failed.items[0].detailDescription, undefined);
+  assert.equal((await inspect({ ReasonDetail: undefined }, {})).items[0].detailDescription, undefined);
+  assert.equal((await inspect({ IsShowReasonDetail: 'N' }, { ReasonDetail: '' })).items[0].detailDescription, undefined);
+  assert.equal((await inspect({}, { ReasonDetail: null })).items[0].detailDescription, '');
+  assert.equal((await inspect({}, { data: [{ ReasonDetail: '真实理由' }] })).items[0].detailDescription, '真实理由');
+  assert.equal((await inspect({}, { List: [{ Detail: [{ ReasonDetail: '已填说明' }] }] })).items[0].detailDescription, '已填说明');
+});

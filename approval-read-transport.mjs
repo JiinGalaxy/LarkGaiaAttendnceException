@@ -26,7 +26,9 @@ export async function approvalReadRequest(command, configuredCompanyCode) {
   const login = () => ({ error: 'LOGIN_REQUIRED', message: 'WE-Time 登录已失效，请重新登录。' });
   const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   const scalar = value => typeof value === 'boolean' || Number.isFinite(value) || typeof value === 'string' && value.length <= 4096;
-  const pick = (value, keys) => Object.fromEntries(keys.filter(key => scalar(value?.[key])).map(key => [key, value[key]]));
+  const pick = (value, keys) => Object.fromEntries(keys
+    .filter(key => scalar(value?.[key]) || (key === 'ReasonDetail' && value?.[key] === null))
+    .map(key => [key, value[key] ?? '']));
   const typeCode = value => typeof value === 'string' && /^[A-Za-z0-9_.-]{1,150}$/.test(value);
   const identity = value => Number.isSafeInteger(value) ? value > 0 : typeof value === 'string' &&
     /^[^\s,\u0000-\u001f\u007f-\u009f]{1,256}$/.test(value) && !/^(?:null|undefined)$/i.test(value);

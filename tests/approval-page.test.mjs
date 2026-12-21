@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import * as approvals from '../approval-page.mjs';
 const { prepareApprovalBatch, readApprovalQueue } = approvals;
 
-function fixture({ empty = false, counted = true, boxes = true, otherSelected = false,
+function fixture({ empty = false, counted = true, boxes = true, otherSelected = false, title = '调休申请',
   paginated = false, footer = false, initialRoute = '#/work', formCount, compactPaginated = false, leaveFields = [] } = {}) {
   let route = initialRoute;
   let time = 0;
@@ -29,7 +29,7 @@ function fixture({ empty = false, counted = true, boxes = true, otherSelected = 
     return node('', {
       classList: ['state-ACTIVE'],
       querySelector(selector) {
-        return selector === '.my-form-list-title' ? node('调休申请') : node('Pending');
+        return selector === '.my-form-list-title' ? node(title) : node('Pending');
       },
       querySelectorAll(selector) {
         if (selector.includes('checkbox')) return boxes ? [check] : [];
@@ -181,6 +181,14 @@ test('keeps controls unverified when the official total or loaded count differs 
     assert.equal(queue.total, 2);
     assert.equal(queue.complete, false);
   }
+});
+
+test('an empty leave description is distinct from a missing field on the official page', async () => {
+  const title = 'Leave request Form - 调休假Transfer Leave';
+  const empty = await fixture({ title, leaveFields: [['Detailed Description:', '  ']] }).read();
+  const missing = await fixture({ title }).read();
+  assert.equal(empty.items[0].description, '');
+  assert.equal(missing.items[0].description, undefined);
 });
 
 test('reads the submitted reason and preserves line breaks in the detailed description', async () => {

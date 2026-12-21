@@ -100,7 +100,7 @@ function mergeApprovalReads(api, page) {
     return { ...item,
       ...(missing?.clock && exceptionClock(card) ? { exceptionTime: card.exceptionTime } : {}),
       ...(missing?.reason && card.reason ? { detailReason: card.reason } : {}),
-      ...(missing?.description && card.description ? { detailDescription: card.description } : {}),
+      ...(missing?.description && typeof card.description === 'string' ? { detailDescription: card.description } : {}),
     };
   });
   return { items, complete: true, total: api.total };
@@ -158,8 +158,6 @@ function displayedPeriod(item) {
 }
 
 function transferLeaveHolidays(item) {
-  if (item.leaveGrouped === true) return [];
-  if (item.native ? item.native.formType !== 'PROCESSLEAVEFORM' : !isOrdinaryLeave(item)) return [];
   const leaveName = item.title.split(' - ')[1]?.trim();
   if (item.leaveCode ? String(item.leaveCode).toUpperCase() !== 'A02' : !transferLeaveName.test(leaveName ?? '')) return [];
   if (item.leaveStartDate && item.leaveEndDate) return adjacentChineseHolidays(item.leaveStartDate, item.leaveEndDate);
@@ -167,6 +165,19 @@ function transferLeaveHolidays(item) {
   if (!dates.length || dates.length > 2) return [];
   const [start, end = start] = dates;
   return adjacentChineseHolidays(start, end);
+}
+
+function leaveFlags(item) {
+  if (item.leaveGrouped || (item.native ? item.native.formType !== 'PROCESSLEAVEFORM' : !isOrdinaryLeave(item))) return null;
+  const holidays = transferLeaveHolidays(item);
+  const description = item.detailDescription ?? item.description;
+  const empty = typeof description === 'string' && !description.trim();
+  return holidays.length || empty ? { holidays, empty } : null;
+}
+
+function sameLeaveFlags(previous, current) {
+  const flags = leaveFlags(current);
+  return flags && JSON.stringify(flags) === JSON.stringify(leaveFlags(previous));
 }
 
 function recordLabel(item) {
@@ -264,6 +275,7 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
     selectAll: byId('approval-select-all'),
     agree: byId('approval-agree'),
     reject: byId('approval-reject'),
+    flagged: byId('approval-flagged'),
     dialog: byId('approval-dialog'),
     form: byId('approval-form'),
     title: byId('approval-action-title'),
@@ -281,6 +293,7 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
   let items = [];
   let sourceTabId = null;
   let selected = new Set();
+  const flags = new Map();
   let pending = null;
   let refreshRequired = false;
   let completeQueue = false;
@@ -365,6 +378,9 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
     ui.refresh.disabled = isBusy();
     for (const tab of ui.tabs) tab.setAttribute('aria-disabled', String(isBusy()));
     ui.agree.disabled = ui.reject.disabled = locked || !selected.size;
+    const marked = selectable.filter(item => flags.has(item.id)).length;
+    ui.flagged.textContent = '一键驳回（' + marked + '）';
+    ui.flagged.disabled = locked || !marked;
     ui.selectAll.disabled = locked || !selectable.length;
     ui.selectAll.checked = selectable.length > 0 && selected.size === selectable.length;
     ui.selectAll.indeterminate = selected.size > 0 && selected.size < selectable.length;
@@ -411,6 +427,7 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
         ? { ...item, exceptionTime: earlier.exceptionTime } : item;
     });
     completeQueue = queue.complete;
+    flags.clear();
     refreshRequired = false;
     selected = new Set();
     ui.rows.replaceChildren();
@@ -432,8 +449,10 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
       if (typeof item.summary === 'string' && item.summary.trim()) {
         request.append(element('p', item.summary, 'muted'));
       }
-      const holidays = transferLeaveHolidays(item);
-      const row = element('tr', '', holidays.length ? 'approval-holiday-row' : '');
+      const flag = leaveFlags(item);
+      if (flag) flags.set(item.id, flag);
+      const holidays = flag?.holidays ?? [];
+      const row = element('tr', '', holidays.length ? 'approval-holiday-row' : flag?.empty ? 'approval-blank-row' : '');
       const period = element('td', displayedPeriod(item) || '未列出');
       if (holidays.length) {
         period.append(element('p', '相邻休假日 ' + holidays.map(({ date, name }) => `${date} ${name}`).join('、'),
@@ -441,9 +460,10 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
       }
       const actions = element('td');
       actions.append(recordActions(item));
+      const description = flag?.empty ? element('td', '说明为空', 'approval-blank-reminder')
+        : detailCell(item.detailDescription ?? item.description);
       row.append(choose, request, element('td', item.applicant),
-        period,
-        detailCell(item.detailReason ?? item.reason), detailCell(item.detailDescription ?? item.description), actions);
+        period, detailCell(item.detailReason ?? item.reason), description, actions);
       ui.rows.append(row);
     }
     ui.records.hidden = !items.length;
@@ -536,15 +556,54 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
     return actions;
   }
 
-  function review(decision, itemId) {
+  function previewFlagged(draft) {
+    const records = draft.records;
+    const checks = [];
+    const red = records.filter(item => flags.get(item.id).holidays.length).length;
+    const orange = records.filter(item => flags.get(item.id).empty).length;
+    const overlap = red + orange - records.length;
+    function sync() {
+      draft.records = records.filter((_, i) => checks[i].checked);
+      ui.previewCount.textContent = '临近节假日 ' + red + ' 张 · 说明为空 ' + orange + ' 张' +
+        (overlap ? ' · 其中 ' + overlap + ' 张同时符合两项' : '') + ' · 已选 ' + draft.records.length + ' / ' + records.length + ' 张';
+      ui.confirm.disabled = !draft.records.length;
+      ui.confirm.textContent = '确认驳回 ' + draft.records.length + ' 张';
+    }
+    ui.title.textContent = '一键驳回';
+    ui.help.textContent = '可取消勾选。确认后只驳回上方勾选的请假单，整批结束后刷新待办。';
+    ui.preview.replaceChildren(...records.map(item => {
+      const { holidays, empty } = flags.get(item.id);
+      const check = element('input');
+      check.type = 'checkbox';
+      check.checked = true;
+      checks.push(check);
+      check.addEventListener('change', sync);
+      const detail = element('span');
+      detail.append(element('strong', recordLabel(item)));
+      if (holidays.length) detail.append(element('span',
+        '相邻休假日 ' + holidays.map(day => day.date + ' ' + day.name).join('、'), 'approval-holiday-reminder'));
+      detail.append(empty ? element('span', '说明为空', 'approval-blank-reminder') :
+        element('span', '详细说明 ' + (item.detailDescription || item.description || '未列出'), 'muted'));
+      const label = element('label');
+      label.append(check, detail);
+      const line = element('li');
+      line.append(label);
+      return line;
+    }));
+    sync();
+  }
+
+  function review(decision, itemId, marked = false) {
     if (isQueueLocked() || !sourceTabId || ui.dialog.open) return;
     const single = itemId !== undefined;
     const records = items.filter(item => !stillChecking.has(item.id) &&
-      (single ? item.id === itemId : selected.has(item.id)));
+      (marked ? flags.has(item.id) : single ? item.id === itemId : selected.has(item.id)));
     if (!records.length) return;
     const agree = decision === 'agree';
     const action = agree ? '同意' : '驳回';
-    pending = { decision, records, sourceTabId };
+    pending = { decision, records, sourceTabId, marked };
+    ui.dialog.dataset.flagged = String(marked);
+    ui.confirm.disabled = false;
     ui.title.textContent = (single ? '核对' : '核对批量') + action;
     ui.confirm.textContent = (single ? '确认' : '逐条提交') + action;
     if (single) {
@@ -557,7 +616,8 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
         : '确认后，工作台将按下方意见逐条提交驳回，整批结束后统一刷新待办。';
     }
     ui.previewCount.textContent = single ? '本次处理 1 张单据' : '已选 ' + records.length + ' 张单据';
-    ui.preview.replaceChildren(...records.map(item => element('li', recordLabel(item))));
+    if (marked) previewFlagged(pending);
+    else ui.preview.replaceChildren(...records.map(item => element('li', recordLabel(item))));
     ui.opinion.readOnly = agree;
     ui.opinion.value = agree ? '同意' : '不同意';
     ui.opinion.setCustomValidity('');
@@ -771,9 +831,9 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
     return queue;
   }
 
-  async function submitSelected({ decision, records, sourceTabId: id }, opinion) {
+  async function submitSelected({ decision, records, sourceTabId: id, marked }, opinion) {
     const command = { ids: records.map(item => item.id), decision, opinion };
-    const batch = { sourceId: id, records, command, outcomes: [], followUp: 0 };
+    const batch = { sourceId: id, records, command, outcomes: [], followUp: 0, marked };
     const source = await findSource(id);
     if (source?.id !== id) {
       reset();
@@ -807,6 +867,7 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
       const official = current.get(item.id);
       const clock = checkedPunchClock(item);
       return official && sameRecord(item, official) && (!item.native || official.native) &&
+        (!marked || sameLeaveFlags(item, official)) &&
         (!clock || clock === exceptionClock(official)) && (!includeDetails ||
           item.detailReason === official.detailReason && item.detailDescription === official.detailDescription);
     })) {
@@ -852,6 +913,7 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
         official = detailed?.complete ? current.get(record.id) : null;
       }
       if (!official || !sameRecord(record, official) || (record.native && !official.native) ||
+          (batch.marked && !sameLeaveFlags(record, official)) ||
           reviewedDetails.some(field => record[field] !== official[field])) {
         outcomes.push({ record, decision, outcome: { status: 'not-submitted', message: '官方单据已变化或不在待办中，请重新核对。' } });
         break;
@@ -985,14 +1047,14 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
 
   async function startApproval(event) {
     event.preventDefault();
-    if (isQueueLocked() || !pending || !ui.dialog.open) return;
+    if (isQueueLocked() || !pending?.records.length || !ui.dialog.open) return;
     const opinion = getOpinion();
     if (!opinion || opinion.length > 200) {
       ui.opinion.setCustomValidity(opinion ? '驳回意见最多 200 字。' : '请填写驳回意见。');
       ui.opinion.reportValidity();
       return;
     }
-    const reviewed = pending;
+    const reviewed = { ...pending, records: [...pending.records] };
     ui.dialog.close();
     setBusy(true);
     notify('正在重新核对所选单据…');
@@ -1087,6 +1149,7 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
   });
   ui.agree.addEventListener('click', () => review('agree'));
   ui.reject.addEventListener('click', () => review('reject'));
+  ui.flagged.addEventListener('click', () => review('reject', undefined, true));
   ui.opinion.addEventListener('input', () => ui.opinion.setCustomValidity(''));
   ui.copy.addEventListener('click', copyOpinion);
   ui.dismiss.addEventListener('click', () => ui.dialog.close());
