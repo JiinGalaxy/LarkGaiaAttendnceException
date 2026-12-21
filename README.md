@@ -6,27 +6,27 @@ AEOMS 是一款浏览器扩展，用于处理 WE-Time 考勤异常、请假、�
 
 ## 本次更新（beta 0.5.17）
 
-**[Windows x64 安装包（r2）][windows-setup]** · **[macOS 安装包][mac-setup]**
+**[Windows x64 安装包][windows-setup]** · **[macOS 安装包][mac-setup]**
 
 **[一体化安装](#一体化安装)** · [手动安装用扩展 ZIP][extension-zip] · [手动安装用更新助手 ZIP][updater-zip] · [图文安装说明](#安装与连接) · [设置一键更新](#解压版一键更新)
 
-[windows-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.16/AEOMS-Setup.exe
-[mac-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.16/AEOMS-Setup.pkg
+[windows-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.17/AEOMS-Setup.exe
+[mac-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.17/AEOMS-Setup.pkg
 [extension-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/latest/download/LarkGaiaAttendnceException.zip
 [updater-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/latest/download/AEOMS-local-updater.zip
 
 - 「一键调休」支持自定义请假理由。每笔按迟到分钟数匹配规则，提交前可单独修改。
 - 「我的审核」用橙色标出详细说明为空的请假单。点「一键驳回」可集中核对红色和橙色请假单，确认后逐张驳回。
 
-上方安装包对应已发布版本。新功能随下一次 Release 提供。
+已安装旧版的用户可重新打开工作台，点击 AEOMS 旁的版本号。已启用一键更新时，助手会校验签名、替换文件并重载扩展。首次安装请使用上方的安装包。
 
 ## 安装与连接
 
-Windows 安装向导修订版支持 Microsoft Edge 和 Google Chrome，macOS 安装包使用 Microsoft Edge。**固德威员工无需填写企业代码和飞书应用 ID**，用自己的飞书账号登录即可。
+Windows 安装向导支持 Microsoft Edge 和 Google Chrome，macOS 安装包使用 Microsoft Edge。**固德威员工无需填写企业代码和飞书应用 ID**，用自己的飞书账号登录即可。
 
 ### 一体化安装
 
-**已安装 Windows 版却找不到 AEOMS？** 使用默认目录时，按 Win + R，输入 `%LOCALAPPDATA%\AEOMS\Extension`。如果能看到 `manifest.json`，就可以直接按下表加载。原版安装器若沿用了旧目录，请选择原来加载的文件夹。原版只为 Edge 注册更新助手，Chrome 一键更新需要修订版。
+**已安装 Windows 版却找不到 AEOMS？** 使用默认目录时，按 Win + R，输入 `%LOCALAPPDATA%\AEOMS\Extension`。如果能看到 `manifest.json`，就可以直接按下表加载。原版安装器若沿用了旧目录，请选择原来加载的文件夹。旧安装器只为 Edge 注册更新助手。如需在 Chrome 一键更新，请使用上方新版安装包。
 
 | 浏览器 | 在地址栏打开 | 开启模式后点击 |
 | --- | --- | --- |
@@ -207,7 +207,7 @@ Edge 会从这个文件夹运行扩展。安装后可以删除 ZIP，**请勿移
 
 AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub，页面保持打开时每小时再查一次。发现新版后，版本号旁会亮起提示。
 
-在 Windows 和 macOS 的 Edge 解压版中，配置好本机更新助手后，点版本号即可下载新版、验证签名、解包替换原目录并重载。未启用一键更新时，点版本号会打开 ZIP 下载。也可以从发行页下载 ZIP，解压覆盖原目录，再到 `edge://extensions` 点「重新加载」。沿用原目录和原浏览器配置文件，可以继续使用已保存的连接设置。[GitHub 发行页](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases)
+在 Windows 的 Edge、Chrome 或 macOS 的 Edge 中，配置好本机更新助手后，点版本号即可下载新版、验证签名、解包替换原目录并重载。未启用一键更新时，点版本号会打开 ZIP 下载。也可以从发行页下载 ZIP，解压覆盖原目录，再到 `edge://extensions` 点「重新加载」。沿用原目录和原浏览器配置文件，可以继续使用已保存的连接设置。[GitHub 发行页](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases)
 
 组织管理版可使用同一签名的 CRX 更新。若组织允许自托管，请将 CRX 和更新清单部署到企业 HTTPS 服务器，为 CRX 设置 `Content-Type: application/x-chrome-extension`，并将清单里的 `codebase` 指向该服务器。管理员可通过 Edge 组织策略指定更新清单地址。浏览器已准备好新版且工作台空闲时，点版本号可重新加载扩展。签名版和解压版的扩展 ID 可能不同。更换版本后，若原先用的是自定义连接，请先核对「连接设置」。[Microsoft 自托管指南](https://learn.microsoft.com/en-us/microsoft-edge/extensions/update/auto-update)
 
