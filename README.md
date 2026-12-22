@@ -6,16 +6,18 @@ AEOMS 是一款浏览器扩展，用于处理 WE-Time 考勤异常、请假、�
 
 ## 本次更新（beta 0.5.17）
 
-**[Windows x64 安装包][windows-setup]** · **[macOS 安装包][mac-setup]**
+**[Windows x64 安装包][windows-setup]** · **[macOS 安装包 r2（Chrome 和 Edge）][mac-setup]** · [SHA-256 校验文件](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.17/AEOMS-Setup-macOS-0.5.17-r2.sha256.txt)
+
+**macOS 修订版尚未取得 Apple Developer ID 签名和公证。** 如果系统阻止安装，请联系 IT。
 
 **[一体化安装](#一体化安装)** · [手动安装用扩展 ZIP][extension-zip] · [手动安装用更新助手 ZIP][updater-zip] · [图文安装说明](#安装与连接) · [设置一键更新](#解压版一键更新)
 
 [windows-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.17/AEOMS-Setup.exe
-[mac-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.17/AEOMS-Setup.pkg
+[mac-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.17/AEOMS-Setup-macOS-0.5.17-r2.pkg
 [extension-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/latest/download/LarkGaiaAttendnceException.zip
 [updater-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/latest/download/AEOMS-local-updater.zip
 
-- macOS 安装器修订版（待发布）支持 Chrome 和 Edge，桌面入口可选择浏览器。新增[签名申请模板](docs/signing-request.md)和[安装包签名流程](docs/signing.md)。
+- macOS 安装器修订版 r2 支持 Chrome 和 Edge，桌面入口可选择浏览器。新增[签名申请模板](docs/signing-request.md)和[安装包签名流程](docs/signing.md)。
 - 「一键调休」支持自定义请假理由。每笔按迟到分钟数匹配规则，提交前可单独修改。
 - 「我的审核」用橙色标出详细说明为空的请假单。点「一键驳回」可集中核对红色和橙色请假单，确认后逐张驳回。
 
@@ -23,7 +25,7 @@ AEOMS 是一款浏览器扩展，用于处理 WE-Time 考勤异常、请假、�
 
 ## 安装与连接
 
-Windows 安装向导支持 Microsoft Edge 和 Google Chrome。上方已发布的 macOS 原版只为 Edge 配置更新助手，修订版将同时支持 Chrome。**固德威员工无需填写企业代码和飞书应用 ID**，用自己的飞书账号登录即可。
+Windows 安装包和 macOS 修订版 r2 均支持 Microsoft Edge 和 Google Chrome。**固德威员工无需填写企业代码和飞书应用 ID**，用自己的飞书账号登录即可。
 
 ### 一体化安装
 
@@ -40,18 +42,18 @@ flowchart TD
   P --> E["Edge 扩展管理页"]
   P --> C["Chrome 扩展程序页"]
   M["macOS · 访达显示扩展目录"] --> E
-  M -->|修订版| C
+  M -->|r2| C
   E --> L["开启开发者模式，加载含 manifest.json 的文件夹"]
   C --> L
   L --> A["看到 AEOMS → 连接设置 → 启用一键更新"]
 ```
 
 1. **Windows x64** 下载 [AEOMS-Setup.exe][windows-setup]。原版使用默认目录。修订版可选择本机可写的安装位置，例如 `D:\AEOMS`。在最后一页点「复制路径」，再点「打开 Microsoft Edge」或「打开 Google Chrome」。桌面快捷方式需要加载扩展后才能使用。
-2. **macOS** 下载 [AEOMS-Setup.pkg][mac-setup]（支持 Apple 芯片和 Intel）。在 Edge 中加载访达选中的目录。macOS 修订版也可选择 Chrome。若访达未打开，按 ⇧⌘G 输入 `~/Library/Application Support/AEOMS/Extension`。已有绑定时沿用原目录。
+2. **macOS** 下载 [AEOMS-Setup-macOS-0.5.17-r2.pkg][mac-setup]（Apple 芯片和 Intel）。选择 Chrome 或 Edge，加载访达选中的目录。若访达未打开，按 ⇧⌘G 输入 `~/Library/Application Support/AEOMS/Extension`。已有绑定时沿用原目录。
 3. **加载扩展** 按上表打开管理页。在文件夹选择窗口粘贴路径，选中含有 `manifest.json` 的文件夹，例如 `D:\AEOMS\Extension`。如果管理页已有同一目录的 AEOMS，点「重新加载」。如果改了路径，请停用旧扩展后加载新目录。
 4. **确认安装** 在浏览器扩展列表找到 AEOMS，打开「连接设置」，点「启用一键更新」并允许连接。两个浏览器都使用时，分别加载同一文件夹并授权。在其中一个浏览器更新后，另一个浏览器需要重新加载扩展。
 
-**Mac 用户切换到 Chrome**　待修订版发布后，重新运行一次安装包。只点工作台版本号会更新扩展文件，无法更换桌面入口和注册 Chrome 更新助手。安装时和双击桌面 AEOMS 时，如果电脑上有两个浏览器，可以选择其中一个。如果只有一个，会直接打开该浏览器。
+**已安装 0.5.17 原版的 Mac 用户**　如需在 Chrome 使用更新助手，请重新运行一次 [r2 安装包][mac-setup]。点击工作台版本号只会更新扩展，版本号仍为 0.5.17。安装时或双击桌面 AEOMS 时，如果电脑上同时装有 Chrome 和 Edge，可以选择浏览器。只装了一个时会直接打开。需要回退时可下载[原版安装包](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.17/AEOMS-Setup.pkg)，它仅为 Edge 注册更新助手。
 
 Windows 修订版已在 GitHub 的 Windows 环境中通过自定义目录安装、重复安装和两个浏览器的助手注册与状态检查。浏览器内手动加载与授权、Intel Mac 安装仍待实机验证。安装包尚未取得系统发行签名，若系统阻止安装，请联系 IT 或使用下方的 ZIP 方式。
 
@@ -325,7 +327,7 @@ AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub�
 - **找不到 `python3` 或版本过低**。请先[安装 macOS 版 Python](https://www.python.org/downloads/macos/)，重新打开「终端」后再检查版本。
 - **目录与浏览器显示的扩展 ID 不一致**。按第 2 步用「访达」复制完整路径，再核对同一张卡片上的 ID。请勿直接拖入文件夹，终端可能给空格加上额外的反斜杠。
 
-macOS 修订版更新助手默认注册 Edge 和 Chrome 稳定版。原版仅注册 Edge。若只为 Edge Beta、Dev 或 Canary 安装，在 `python3` 那一行的末尾分别加上 ` --channel beta`、` --channel dev` 或 ` --channel canary`，保留最后一行的右括号。
+0.5.17 单独下载的更新助手 ZIP 在 macOS 上仅注册 Edge。Chrome 用户请用 [r2 安装包][mac-setup]，它会同时注册 Edge 和 Chrome 稳定版。若只为 Edge Beta、Dev 或 Canary 安装，在 `python3` 那一行的末尾分别加上 ` --channel beta`、` --channel dev` 或 ` --channel canary`，保留最后一行的右括号。
 
 #### 4. 在工作台启用一键更新
 
