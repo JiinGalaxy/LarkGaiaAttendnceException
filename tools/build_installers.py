@@ -114,14 +114,25 @@ def macos(work, payload, cache, dist, version, signing):
     shutil.copy2(package, dist / package.name)
 
 
-def build(dist, cache, signing):
+def verify_extension_files(verified, archive):
+    """Compare the download ZIP with the unpacked, publisher-verified CRX."""
+    expected = {p.relative_to(verified).as_posix(): p for p in verified.rglob('*') if p.is_file()}
+    with ZipFile(archive) as package:
+        if sorted(package.namelist()) != sorted(expected) or any(
+                package.read(name) != path.read_bytes() for name, path in expected.items()):
+            raise ValueError('扩展 ZIP 与签名 CRX 的文件不一致，请重新打包。')
+
+
+def build(dist, cache, signing, *, unsigned_release=False):
+    if signing and unsigned_release:
+        raise ValueError('请选择一种安装包签名方式。')
     cache.mkdir(exist_ok=True, parents=True)
     version = json.loads((dist / 'version.json').read_bytes())['version']
     if version != json.loads((TOOLS.parent / 'manifest.json').read_bytes())['version']:
         raise ValueError('Rebuild the signed extension before packaging')
-    output = dist / ('for-signing' if signing else 'unsigned-test')
-    if signing and output.exists():
-        raise ValueError('请先归档上次的 for-signing 目录，避免覆盖或混用发行文件。')
+    output = dist / ('for-signing' if signing else 'unsigned-release' if unsigned_release else 'unsigned-test')
+    if (signing or unsigned_release) and output.exists():
+        raise ValueError(f'请先归档上次的 {output.name} 目录，避免覆盖或混用发行文件。')
     # Finder can add metadata to bundles in synced Documents folders during signing.
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
@@ -132,6 +143,7 @@ def build(dist, cache, signing):
         crx = dist / (PROJECT + '.crx')
         with tempfile.TemporaryDirectory() as verified:
             write_verified_release(crx.read_bytes(), version, Path(verified))
+            verify_extension_files(Path(verified), dist / (PROJECT + '.zip'))
         for file in (crx, dist / 'version.json'):
             shutil.copy2(file, payload)
         for module in (*MODULES, 'aeoms_setup.py'):
@@ -145,13 +157,18 @@ def build(dist, cache, signing):
         macos(work, payload, cache, staged, version, signing)
         if signing:
             print('请在审批记录中留存 Windows 待签名文件 SHA-256', digest(staged / 'AEOMS-Setup.exe'))
-            shutil.move(str(staged), str(output))
         else:
             checksums(staged)
+        if signing or unsigned_release:
+            shutil.move(str(staged), str(output))
+        else:
             output.mkdir(exist_ok=True)
             for path in staged.iterdir():
                 shutil.move(str(path), output / path.name)
-    print('尚未完成 Windows 签名。' if signing else '未签名的本地测试包，请勿发布。', output)
+    if unsigned_release:
+        print('未签名发行包。请在发行说明中注明 Windows 未签名、macOS 未签名且未经公证。', output)
+    else:
+        print('尚未完成 Windows 签名。' if signing else '未签名的本地测试包，请勿发布。', output)
 
 
 if __name__ == '__main__':
@@ -161,9 +178,10 @@ if __name__ == '__main__':
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--mac-team', help='Apple Developer ID Team ID')
     mode.add_argument('--unsigned-test', action='store_true', help='Local test only, without distribution signatures')
+    mode.add_argument('--unsigned-release', action='store_true', help='Build a separate unsigned distribution for a release')
     parser.add_argument('--notary-profile', help='notarytool Keychain profile')
     args = parser.parse_args()
     if bool(args.mac_team) != bool(args.notary_profile):
         parser.error('--mac-team and --notary-profile must be supplied together')
-    signing = None if args.unsigned_test else MacSigning(args.mac_team, args.notary_profile)
-    build(args.dist.resolve(), args.cache.resolve(), signing)
+    signing = MacSigning(args.mac_team, args.notary_profile) if args.mac_team else None
+    build(args.dist.resolve(), args.cache.resolve(), signing, unsigned_release=args.unsigned_release)

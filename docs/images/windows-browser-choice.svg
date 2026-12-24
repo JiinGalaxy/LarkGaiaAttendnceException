@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="438" viewBox="0 0 1120 438" role="img" aria-labelledby="title description">
+  <title id="title">Windows 选择浏览器与首次加载扩展</title>
+  <desc id="description">可同时选择 Edge 和 Chrome。若浏览器已由公司配置自动安装，请等待安装完成。普通电脑需要在扩展管理页加载 Extension 文件夹。</desc>
+  <defs>
+    <g id="check">
+      <rect width="20" height="20" rx="4" fill="#1765cc"/>
+      <path d="M5 10l3.5 3.5L15 6.5" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <style>
+      text {font-family:"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;fill:#182b42;font-size:18px}
+      .heading {font-weight:600;font-size:24px}
+      .caption {font-size:16px;fill:#435974}
+      .blue {fill:#155bb6;font-weight:600}
+      .white {fill:white;font-weight:600}
+    </style>
+  </defs>
+  <rect width="1120" height="438" rx="18" fill="#eff4fa"/>
+  <g transform="translate(26 26)">
+    <rect width="519" height="386" rx="12" fill="white" stroke="#cad6e5"/>
+    <circle cx="40" cy="42" r="17" fill="#1765cc"/>
+    <text x="40" y="48" text-anchor="middle" class="white">1</text>
+    <text x="72" y="50" class="heading">选择浏览器</text>
+    <path d="M0 82H519 M0 312H519" stroke="#d8e1ee"/>
+    <use href="#check" x="31" y="111"/>
+    <text x="65" y="128">Microsoft Edge</text>
+    <use href="#check" x="31" y="158"/>
+    <text x="65" y="175">Google Chrome</text>
+    <text x="31" y="224" class="caption">安装后自动打开所选浏览器，并创建对应的桌面快捷方式。</text>
+    <use href="#check" x="31" y="256"/>
+    <text x="65" y="273">需要手动加载时，将扩展目录复制到剪贴板</text>
+    <rect x="375" y="328" width="116" height="42" rx="6" fill="#1765cc"/>
+    <text x="433" y="356" text-anchor="middle" class="white">安装</text>
+  </g>
+  <g transform="translate(563 26)">
+    <rect width="531" height="386" rx="12" fill="white" stroke="#cad6e5"/>
+    <circle cx="40" cy="42" r="17" fill="#1765cc"/>
+    <text x="40" y="48" text-anchor="middle" class="white">2</text>
+    <text x="72" y="50" class="heading">分别查看每个浏览器的提示</text>
+    <path d="M0 82H531" stroke="#d8e1ee"/>
+    <rect x="25" y="104" width="481" height="94" rx="8" fill="#eef8f5"/>
+    <text x="45" y="138" style="fill:#10654f;font-weight:600">已检测到公司策略</text>
+    <text x="45" y="173">等待浏览器安装，无需加载文件夹。</text>
+    <rect x="25" y="214" width="481" height="149" rx="8" fill="#eef5ff"/>
+    <text x="45" y="249" class="blue">已打开扩展管理页</text>
+    <text x="45" y="283">开启开发人员模式，加载扩展文件夹。</text>
+    <path d="M46 313h13l4 4h14v19H46Z" fill="#f7c34a" stroke="#cf9423"/>
+    <text x="91" y="333" style="font-family:Consolas,monospace">D:\AEOMS\Extension</text>
+    <text x="405" y="333" class="caption">示例路径</text>
+  </g>
+</svg>
