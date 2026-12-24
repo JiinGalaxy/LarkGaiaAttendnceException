@@ -1441,6 +1441,10 @@ test('processed tab merges signed pages without actions, excludes last month and
     return { ok: true, data: { count: 0, detail: [] } };
   } });
   await workbench.element('processed-tab').emit('click');
+  assert.equal(workbench.element('processed-more').hidden, false);
+  assert.equal(workbench.apiCalls.filter(call => call.page === 2).length, 0);
+  await workbench.element('processed-more').emit('click');
+  assert.equal(workbench.element('processed-more').hidden, true);
   const rows = workbench.element('processed-rows').children;
   assert.equal(rows.length, 2);
   assert.deepEqual(rows[0].children.map(cell => cell.textContent),
@@ -1451,6 +1455,45 @@ test('processed tab merges signed pages without actions, excludes last month and
   await workbench.element('pending-tab').emit('click');
   assert.equal(workbench.element('processed-panel').hidden, true);
   assert.equal(workbench.element('processed-rows').children.length, 0);
+  assert.equal(workbench.writes, 0);
+});
+
+test('processed history appends rows, retries failed pages, and only resets on refresh or context change', async t => {
+  let offline = false;
+  let approver = 'self';
+  const workbench = fixture(t, { approvalRead({ op, page }) {
+    if (op === 'approval-types') return { ok: true, data: ['Others'] };
+    if (op === 'monthly-context') return { ok: true, approver };
+    if (op === 'monthly-rejected') return { ok: true, approver, data: { count: 0, detail: [] } };
+    if (offline) return { error: 'UNAVAILABLE' };
+    return { ok: true, approver, data: { count: 3, detail: [{ formType: 'SHIFT', ProcessId: 'P',
+      WorkItemId: 'W' + page, ApplyDTM: 1, EmpName: approver + page }] } };
+  } });
+  const rows = workbench.element('processed-rows');
+  const more = workbench.element('processed-more');
+  const pages = () => workbench.apiCalls.filter(c => c.op === 'monthly-approved').map(c => c.page);
+  await workbench.element('processed-tab').emit('click');
+  assert.deepEqual(pages(), [1]);
+  assert.equal(rows.children.length, 1);
+  offline = true;
+  await more.emit('click');
+  assert.equal(rows.children.length, 1);
+  assert.match(approvalStatus(workbench), /加载更多/);
+  offline = false;
+  await Promise.all([more.emit('click'), more.emit('click')]);
+  await workbench.returnToWorkbench();
+  assert.deepEqual(pages(), [1, 2, 2]);
+  assert.equal(rows.children.length, 2);
+  await more.emit('click');
+  assert.equal(rows.children.length, 3);
+  assert.equal(more.hidden, true);
+  await workbench.element('refresh-approvals').emit('click');
+  assert.equal(rows.children.length, 1);
+  assert.equal(more.hidden, false);
+  approver = 'other';
+  await workbench.returnToWorkbench();
+  assert.equal(rows.children[0].children[0].textContent, 'other1');
+  assert.deepEqual(pages(), [1, 2, 2, 3, 1, 1]);
   assert.equal(workbench.writes, 0);
 });
 

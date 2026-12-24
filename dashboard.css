@@ -1376,6 +1376,7 @@ dialog::backdrop { background: #060b1aba; }
   overflow-wrap: normal;
 }
 #processed-count:not(:empty) { margin: 0 0 10px; }
+#processed-more:not([hidden]) { display: flex; margin: 16px auto 0; }
 .processed-table th:nth-child(3) { width: 30%; }
 .processed-table th:nth-child(4) { width: 32%; }
 .processed-table td:nth-child(3) { font-variant-numeric: tabular-nums; }

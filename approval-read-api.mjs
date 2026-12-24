@@ -35,33 +35,41 @@ function approvalsRead(request, deadline) {
   };
 }
 
-async function collect(read, op, formTypes, { includeOtherTypes = false } = {}) {
+// Pending and confirmation reads consume all pages. The history panel requests one page at a time.
+async function readPage(read, formTypes, { op, page = 1, latestDateTime = '', total, offset = 0 }, seen, includeOtherTypes) {
+  const result = await read({ op, page, latestDateTime, formTypes });
+  if (result?.ok !== true) return result?.error ? result : unavailable();
+  const { count, detail } = result.data ?? {};
+  if (!Number.isSafeInteger(count) || count < 0 || (total !== undefined && count !== total) ||
+      !Array.isArray(detail) || offset + detail.length > count) return unavailable();
   const acceptOther = includeOtherTypes && formTypes.includes('Others');
-  let total;
-  let latestDateTime = '';
+  for (const row of detail) {
+    const type = row?.formType;
+    const key = JSON.stringify([type, id(row?.ProcessId), id(row?.WorkItemId)]);
+    const allowedType = formTypes.includes(type) || (acceptOther && typeof type === 'string' &&
+      formTypePattern.test(type) && !supportedTypes.includes(type));
+    if (!id(row?.ProcessId) || !id(row?.WorkItemId) || !allowedType || seen.has(key)) return unavailable();
+    seen.add(key);
+  }
+  const consumed = offset + detail.length;
+  if (consumed === count) return { rows: detail, next: null };
+  // WE-Time expects the first application timestamp of the original result set on all later pages.
+  const anchor = page === 1 ? detail[0]?.ApplyDTM : latestDateTime;
+  if (!detail.length || (!Number.isSafeInteger(anchor) && !text(anchor))) return unavailable();
+  return { rows: detail, next: { op, page: page + 1, latestDateTime: anchor, total: count, offset: consumed } };
+}
+
+async function collect(read, op, formTypes, { includeOtherTypes = false } = {}) {
+  let cursor = { op };
   const rows = [];
   const seen = new Set();
-  for (let page = 1; ; page++) {
-    const result = await read({ op, page, latestDateTime, formTypes });
-    if (result?.ok !== true) return result?.error ? result : unavailable();
-    const { count, detail } = result.data ?? {};
-    if (!Number.isSafeInteger(count) || count < 0 || (total !== undefined && count !== total) ||
-        !Array.isArray(detail) || rows.length + detail.length > count) return unavailable();
-    for (const row of detail) {
-      const key = JSON.stringify([row?.formType, id(row?.ProcessId), id(row?.WorkItemId)]);
-      const type = row?.formType;
-      const allowedType = formTypes.includes(type) || (acceptOther && typeof type === 'string' &&
-        formTypePattern.test(type) && !supportedTypes.includes(type));
-      if (!id(row?.ProcessId) || !id(row?.WorkItemId) || !allowedType || seen.has(key)) return unavailable();
-      seen.add(key);
-      rows.push(row);
-    }
-    if (rows.length === count) return { rows, total: count };
-    if (!detail.length) return unavailable();
-    total = count;
-    latestDateTime = rows[0].ApplyDTM;
-    if (!Number.isSafeInteger(latestDateTime) && !text(latestDateTime)) return unavailable();
+  while (cursor) {
+    const page = await readPage(read, formTypes, cursor, seen, includeOtherTypes);
+    if (page.error) return page;
+    rows.push(...page.rows);
+    cursor = page.next;
   }
+  return { rows, total: rows.length };
 }
 
 function nativeTarget(row) {
@@ -340,49 +348,86 @@ function historyItem(row, target) {
   };
 }
 
-export async function readMonthlyApprovals(request, { deadline = Date.now() + 35_000, now = new Date() } = {}) {
-  const read = approvalsRead(request, deadline);
-  const types = await read({ op: 'approval-types' });
-  if (!types?.ok || !Array.isArray(types.data) || !types.data.length) return types?.error ? types : unavailable();
-  const lists = await Promise.all(['monthly-approved', 'monthly-rejected'].map(op =>
-    collect(read, op, types.data, { includeOtherTypes: true })));
-  const seen = new Set();
+export function historyMonth(date = new Date()) {
+  return date.getFullYear() * 12 + date.getMonth();
+}
+
+export async function readMonthlyApprovals(request, {
+  deadline = Date.now() + 35_000, now = new Date(), cursor, onPage,
+} = {}) {
+  const month = historyMonth(now);
+  const changed = { error: 'HISTORY_CHANGED', message: '月份或登录账号已变化，请刷新已处理记录。' };
+  if (cursor && cursor.month !== month) return changed;
+  const query = approvalsRead(request, deadline);
+  // A restored WE-Time tab can be visible before its read client is ready.
+  const firstPageRead = async command => {
+    const result = await query(command);
+    if (cursor || result?.error !== 'UNAVAILABLE' || Date.now() + 500 >= deadline) return result;
+    await new Promise(resolve => setTimeout(resolve, 500));
+    return query(command);
+  };
+  let formTypes = cursor?.formTypes;
+  if (!formTypes) {
+    const types = await firstPageRead({ op: 'approval-types' });
+    if (!types?.ok || !Array.isArray(types.data) || !types.data.length) return types?.error ? types : unavailable();
+    formTypes = types.data;
+  }
+
+  let approver = cursor?.approver;
+  const read = async command => {
+    const result = await (command.op === 'monthly-detail' ? query(command) : firstPageRead(command));
+    if (result?.ok) {
+      approver ??= result.approver;
+      if (result.approver !== approver) return changed;
+    }
+    return result;
+  };
+  // Stage both streams together. Failed reads must leave both cursors retryable.
+  const seen = new Set(cursor?.seen);
+  const streams = cursor?.streams ?? [{ op: 'monthly-approved' }, { op: 'monthly-rejected' }];
+  const lists = await Promise.all(streams.map(stream => readPage(read, formTypes, stream, seen, true)));
+  const failed = lists.find(list => ['LOGIN_REQUIRED', 'HISTORY_CHANGED'].includes(list.error)) ?? lists.find(list => list.error);
+  if (failed) return failed;
+  const remaining = lists.map(list => list.next).filter(Boolean);
+  const next = remaining.length ? { month, approver, formTypes, streams: remaining, seen } : null;
   const items = [];
   const details = [];
   for (const [index, list] of lists.entries()) {
-    if (list.error) return list;
     for (const row of list.rows) {
       const time = signedTime(row);
-      if (Number.isFinite(time?.getTime()) &&
-          (time.getFullYear() !== now.getFullYear() || time.getMonth() !== now.getMonth())) continue;
-      const key = JSON.stringify([row.formType, id(row.ProcessId), id(row.WorkItemId)]);
-      if (seen.has(key)) return unavailable();
-      seen.add(key);
+      // The server filters by decision date. ApplyDTM can predate this month and is only a cursor.
+      if (Number.isFinite(time?.getTime()) && historyMonth(time) !== month) continue;
       const target = { formType: row.formType, processId: id(row.ProcessId), workItemId: id(row.WorkItemId) };
       const item = historyItem(row, target);
-      item.decision = index === 0 ? 'agree' : 'reject';
+      item.decision = streams[index].op === 'monthly-approved' ? 'agree' : 'reject';
       item.signedAt = time?.getTime() || 0;
       items.push(item);
-      const clock = row.formType === exceptionType && dayPattern.test(item.period);
-      const notes = missingNotes(row, item);
-      if (clock) {
+      if (row.formType === exceptionType && dayPattern.test(item.period)) {
         readExceptionClock({ data: [row.List?.[0]?.Detail?.[0] ?? row] }, item);
-        if (item.exceptionTime) continue;
+        if (!item.exceptionTime) details.push({ item, clock: true });
+      } else if (!item.description) {
+        const notes = missingNotes(row, item);
+        if (!notes) continue;
+        if (notes.description && row.formType === leaveType && !row.multipleLeaveEntries) {
+          item.description = raw(row.List?.[0]?.Detail?.[0]?.ReasonDetail);
+        }
+        if (!item.description) details.push({ item, notes, row });
       }
-      if (clock || notes) details.push({ item, clock, notes });
     }
   }
-  let incomplete = false;
+  items.sort((a, b) => b.signedAt - a.signedAt);
+  const page = { month, approver, items, next, incomplete: false };
+  if (details.length) onPage?.(page);
   for (let i = 0; i < details.length; i += 4) {
-    const results = await Promise.all(details.slice(i, i + 4).map(async ({ item, clock, notes }) => {
+    const results = await Promise.all(details.slice(i, i + 4).map(async ({ item, clock, notes, row }) => {
       const result = await readApprovalDetail(read, item, 'monthly-detail');
       if (result.error) return result;
-      return clock ? readExceptionClock(result.form, item) : readApprovalNotes(result.form, item, notes);
+      return clock ? readExceptionClock(result.form, item) : readApprovalNotes(result.form, item, notes, row);
     }));
-    const stopped = results.find(result => stopCodes.includes(result?.error));
+    const stopped = results.find(result => stopCodes.includes(result?.error) || result?.error === 'HISTORY_CHANGED');
     if (stopped) return stopped;
-    if (results.some(result => result?.error)) incomplete = true;
-    if (Date.now() >= deadline) { incomplete = true; break; }
+    if (results.some(result => result?.error)) page.incomplete = true;
+    if (Date.now() >= deadline) { page.incomplete = true; break; }
   }
-  return { items: items.sort((a, b) => b.signedAt - a.signedAt), incomplete };
+  return page;
 }

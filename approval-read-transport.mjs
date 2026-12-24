@@ -13,6 +13,7 @@ export async function approvalReadRequest(command, configuredCompanyCode) {
     'CLeaveQuatoApplicationForm', 'CInOutCompanyApplyForm', 'CPROCESSXXRCQSQFORM'];
   const keysByOperation = {
     'approval-types': [],
+    'monthly-context': [],
     'monthly-approved': ['formTypes', 'page', 'latestDateTime'],
     'monthly-rejected': ['formTypes', 'page', 'latestDateTime'],
     'monthly-detail': ['formType', 'processId', 'workItemId'],
@@ -185,6 +186,7 @@ export async function approvalReadRequest(command, configuredCompanyCode) {
     const personId = config.userInfo?.PersonID;
     if (!identity(personId)) return login();
     if (Date.now() >= expiresAt) return expired();
+    if (op === 'monthly-context') return { ok: true, approver: String(personId) };
     const flags = pick(config.cloudConfig.verSeven, ['isUsedAccrual', 'isUseNewCalculate']);
     const workflow = Array.isArray(config.cloudConfig.verEight.workflowForm) ? config.cloudConfig.verEight.workflowForm
       .filter(item => typeCode(item?.FormType)).map(item => ({ FormType: item.FormType, IsUseNewWorkflow: Boolean(item.IsUseNewWorkflow) })) : [];
@@ -238,6 +240,7 @@ export async function approvalReadRequest(command, configuredCompanyCode) {
     if (config.userInfo?.PersonID !== personId) return login();
     if (Date.now() >= expiresAt) return expired();
     if (!samePage() || data === undefined) return unavailable();
+    if (monthly || op === 'monthly-detail') return { ok: true, data, approver: String(personId) };
     return { ok: true, data };
   } catch (error) {
     return error?.res?.errorCode === 'hrone_40003' || error?.xhr?.status === 401 ? login() : unavailable();

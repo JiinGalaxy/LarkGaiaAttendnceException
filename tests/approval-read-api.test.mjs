@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readApprovalApi, readApprovalResultApi } from '../approval-read-api.mjs';
+import { readApprovalApi, readApprovalResultApi, readMonthlyApprovals } from '../approval-read-api.mjs';
 
 const leave = { formType: 'PROCESSLEAVEFORM', localizedTitle: 'Leave request Form', LeaveName: '法定年假 Annual Leave',
   EmpName: '申请人', StartDate: '2026-12-07', EndDate: '2026-12-07', StartTime: '09:00', EndTime: '10:00',
@@ -11,6 +11,118 @@ const exception = { formType: 'ExceptionHandlingprocess', localizedTitle: 'Excep
   ProcessId: 'exception-process', WorkItemId: 'exception-work', ApproveState: 'ACTIVE' };
 const authorized = [leave.formType, exception.formType, 'Others'];
 const success = data => ({ ok: true, data });
+
+const december = new Date(2026, 11, 24);
+
+test('monthly startup retries an unavailable first read once, without repeating another stream or retrying a login failure', async () => {
+  const calls = [];
+  const request = async ({ op }) => {
+    calls.push(op);
+    if (op === 'approval-types') return success(authorized);
+    if (op === 'monthly-approved' && calls.filter(value => value === op).length === 1) return { error: 'UNAVAILABLE' };
+    return success({ count: 0, detail: [] });
+  };
+  const result = await readMonthlyApprovals(request);
+  assert.deepEqual(result.items, []);
+  assert.deepEqual(calls, ['approval-types', 'monthly-approved', 'monthly-rejected', 'monthly-approved']);
+  for (const error of ['LOGIN_REQUIRED', 'UNAVAILABLE']) {
+    let attempts = 0;
+    const failed = await readMonthlyApprovals(async () => {
+      attempts++;
+      return { error };
+    });
+    assert.equal(failed.error, error);
+    assert.equal(attempts, error === 'LOGIN_REQUIRED' ? 1 : 2);
+  }
+});
+
+test('monthly history only fetches one page per active decision and keeps independent first-page cursors', async () => {
+  const calls = [];
+  const request = async ({ op, page, latestDateTime }) => {
+    calls.push([op, page, latestDateTime]);
+    if (op === 'approval-types') return success(authorized);
+    const approved = op === 'monthly-approved';
+    const count = approved ? 102 : 12;
+    const detail = Array.from({ length: Math.min(10, count - (page - 1) * 10) }, (_, i) => ({
+      ...leave, WorkItemId: [op, page, i].join('-'), ApplyDTM: approved ? 100 - page : 90 - page,
+      SignedDTM: approved ? '2026-12-07 11:00' : '2026-12-08 10:00',
+    }));
+    return success({ count, detail });
+  };
+  const first = await readMonthlyApprovals(request, { now: december });
+  assert.equal(first.items.length, 20);
+  assert.equal(first.items[0].decision, 'reject');
+  assert.equal(calls.length, 3);
+  const second = await readMonthlyApprovals(request, { now: december, cursor: first.next });
+  assert.equal(second.items.length, 12);
+  const third = await readMonthlyApprovals(request, { now: december, cursor: second.next });
+  assert.equal(third.items.length, 10);
+  assert.deepEqual(calls.slice(1), [['monthly-approved', 1, ''], ['monthly-rejected', 1, ''],
+    ['monthly-approved', 2, 99], ['monthly-rejected', 2, 89], ['monthly-approved', 3, 99]]);
+  const changed = await readMonthlyApprovals(request, { now: new Date(2027, 0, 1), cursor: third.next });
+  assert.equal(changed.error, 'HISTORY_CHANGED');
+  assert.equal(calls.length, 6);
+});
+
+test('filters by decision month before detail requests and publishes rows before filling missing notes', async () => {
+  const events = [];
+  const request = async ({ op, workItemId }) => {
+    if (op === 'approval-types') return success(authorized);
+    if (op === 'monthly-rejected') return success({ count: 0, detail: [] });
+    if (op === 'monthly-approved') return success({ count: 4, detail: [
+      { ...leave, ReasonDetail: '', WorkItemId: 'last', SignDTM: '2026-11-30 23:59:59' },
+      { ...leave, ReasonDetail: '', WorkItemId: 'next', SignDTM: '2027-01-01 00:00:00' },
+      { ...leave, ReasonDetail: '', ApplyDTM: '2026-11-15', SignDTM: '2026-12-01 00:00:00' },
+      { ...leave, Reason: '', WorkItemId: 'end', ApproveDTM: '2026-12-31 23:59:59' },
+    ] });
+    events.push(workItemId);
+    return success({ formDetail: { ReasonDetail: '' } });
+  };
+  const result = await readMonthlyApprovals(request, { now: december, onPage: page => events.push(page.items.length) });
+  assert.deepEqual(events, [2, leave.WorkItemId]);
+  assert.equal(result.items[1].detailDescription, '');
+  assert.equal(result.next, null);
+  assert.equal(result.incomplete, false);
+});
+
+test('retries a failed history page without consuming it and never merges different accounts or duplicate work items', async () => {
+  let scenario = 'first';
+  const request = async ({ op, page }) => {
+    if (op === 'approval-types') return success(authorized);
+    if (scenario === 'offline' && op === 'monthly-rejected') return { error: 'UNAVAILABLE' };
+    const key = scenario === 'repeat' ? 1 : page;
+    return { ...success({ count: 2, detail: [{ ...leave, WorkItemId: op + key }] }),
+      approver: scenario === 'changed' ? 'other' : 'self' };
+  };
+  const { next: cursor } = await readMonthlyApprovals(request, { now: december });
+  for (scenario of ['offline', 'changed', 'repeat']) {
+    const result = await readMonthlyApprovals(request, { now: december, cursor });
+    assert.equal(result.error, scenario === 'changed' ? 'HISTORY_CHANGED' : 'UNAVAILABLE');
+  }
+  scenario = 'retry';
+  const result = await readMonthlyApprovals(request, { now: december, cursor });
+  assert.equal(result.items.length, 2);
+  assert.equal(result.next, null);
+});
+
+test('a rejected-only continuation stays rejected and skips a redundant detail call for nested notes', async () => {
+  const calls = [];
+  const request = async ({ op, page }) => {
+    calls.push(op);
+    if (op === 'approval-types') return success(authorized);
+    if (op === 'monthly-approved') return success({ count: 0, detail: [] });
+    return success({ count: 2, detail: [{ ...leave, WorkItemId: 'w' + page, ReasonDetail: '',
+      List: [{ Detail: [{ ReasonDetail: '说明' }] }], SignDTM: page === 1 ? '2026-11-30' : '2026-12-01' }] });
+  };
+  const first = await readMonthlyApprovals(request, { now: december });
+  assert.equal(first.items.length, 0);
+  assert.ok(first.next);
+  const second = await readMonthlyApprovals(request, { now: december, cursor: first.next });
+  assert.equal(second.next, null);
+  assert.equal(second.items[0].decision, 'reject');
+  assert.equal(second.items[0].description, '说明');
+  assert.deepEqual(calls, ['approval-types', 'monthly-approved', 'monthly-rejected', 'monthly-rejected']);
+});
 
 test('reads all pages and binds the legacy card identity without requiring DOM details', async () => {
   const calls = [];

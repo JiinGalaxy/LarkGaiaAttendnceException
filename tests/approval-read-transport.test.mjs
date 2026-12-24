@@ -236,10 +236,12 @@ test('does not publish a completed read from a changed route or another signed-i
 
 test('monthly history uses the calendar month, signed status filters and history detail source', async () => {
   const site = fixture({ [history]: '', [detail]: { formDetail: {} } });
+  assert.deepEqual(await site.call({ op: 'monthly-context' }), { ok: true, approver: 'self' });
+  assert.equal(site.calls.length, 0);
   for (const op of ['monthly-approved', 'monthly-rejected']) {
-    await site.call({ op, ...pageOne });
+    assert.equal((await site.call({ op, ...pageOne })).approver, 'self');
   }
-  await site.call({ op: 'monthly-detail', formType: exception, processId: 'P', workItemId: 'W' });
+  assert.equal((await site.call({ op: 'monthly-detail', formType: exception, processId: 'P', workItemId: 'W' })).approver, 'self');
   assert.deepEqual(site.calls.slice(0, 2).map(c => c.params.formStatus), ['Completed', 'Reject']);
   for (const { params } of site.calls.slice(0, 2)) {
     assert.deepEqual(params.dateRange, ['2026-01-01', '2026-01-31']);
@@ -247,6 +249,7 @@ test('monthly history uses the calendar month, signed status filters and history
     assert.equal(params.endDate, '2026-01-31');
     assert.equal(params.IsApplyDate, false);
     assert.equal(params.monthIndex, 0);
+    assert.equal(params.size, 10);
   }
   assert.equal(site.calls[2].params.RequestSource, 2);
 });
