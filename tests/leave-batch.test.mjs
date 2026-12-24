@@ -133,7 +133,7 @@ async function waitUntil(condition, message) {
 async function workbench(t, {
   storage = tenantStorage,
   conflict = false, holdFirstSubmission = false, unverified = false, lockAvailable = true,
-  existingSource = true, hostGranted = true, sourceError, startupAuthError, startupSourceStatus, toolbarSource = true, sourceWindowId = 1,
+  existingSource = true, hostGranted = true, grantOnRequest = hostGranted, sourceError, startupAuthError, startupSourceStatus, toolbarSource = true, sourceWindowId = 1,
   sessionExpiresAfterSubmit = false, initialForms = [], delayAfterSubmit = 0, postWriteFullReadFails = false,
   exceptionRows = exceptions, recomputeExceptionsAfterSubmit = false, postWriteExceptionReadFails = false,
   submittedStatus = 'ACTIVE', loseSubmissionResponse = false, attendancePeriod = period, punchStageError = '',
@@ -341,6 +341,7 @@ async function workbench(t, {
       contains: async () => hostGranted,
       request: async permission => {
         permissionRequests.push(permission);
+        hostGranted = grantOnRequest;
         return hostGranted;
       },
     },
@@ -1861,6 +1862,7 @@ test('startup verifies a live existing source before loading attendance without 
   await entry.whenIdle();
   assert.deepEqual(entry.sessionChecks, [{ tab: 2, beforeRead: true }]);
   assert.equal(entry.byId('workbench').hidden, false);
+  assert.equal(entry.byId('connect').hidden, true);
   assert.deepEqual(entry.logins, []);
   assert.deepEqual(entry.focusChanges, []);
 });
@@ -1956,7 +1958,9 @@ test('first install connects without manual setup and saving the same tenant lea
   };
   const entry = await workbench(t, { existingSource: false, hostGranted: false, toolbarSource: false, storage });
   await entry.whenIdle();
-  assert.equal(entry.byId('connect').textContent, '连接 WE-Time');
+  assert.equal(entry.byId('connect').textContent, '飞书认证');
+  assert.equal(entry.byId('connect').dataset.layout, 'welcome');
+  assert.equal(entry.byId('notice').dataset.tone, 'intro');
   assert.deepEqual(entry.permissionRequests, []);
   assert.deepEqual(entry.logins, []);
   assert.deepEqual(entry.read, []);
@@ -1976,6 +1980,40 @@ test('startup leaves host permission and login to an explicit click when access 
   assert.deepEqual(entry.logins, []);
   assert.deepEqual(entry.permissionRequests, []);
   assert.equal(entry.byId('connect').hidden, false);
+  await entry.byId('connect').click();
+  assert.equal(entry.permissionRequests.length, 1);
+  assert.equal(entry.byId('connect').hidden, false);
+  assert.equal(entry.byId('connect').disabled, false);
+  assert.match(entry.byId('notice').textContent, /「飞书认证」/);
+  assert.equal(entry.byId('notice').dataset.tone, 'warning');
+  assert.deepEqual(entry.logins, []);
+  assert.deepEqual(entry.steps, []);
+});
+
+test('first Feishu authentication hides the entry while signing in and after the automatic return', async t => {
+  const entry = await workbench(t, {
+    existingSource: false, toolbarSource: false, hostGranted: false, grantOnRequest: true,
+  });
+  await entry.whenIdle();
+  const button = entry.byId('connect');
+  assert.equal(button.textContent, '飞书认证');
+  await button.click();
+  assert.deepEqual(entry.logins, [foregroundLogin]);
+  assert.equal(button.hidden, true);
+  assert.deepEqual(entry.steps, []);
+  await entry.navigateLogin(loginLanding, { signedIn: true });
+  await waitUntil(() => !entry.byId('workbench').hidden, 'expected attendance after authentication');
+  assert.equal(button.hidden, true);
+  assert.deepEqual(entry.steps, ['read']);
+});
+
+test('invalid connection settings still lead to setup instead of authentication', async t => {
+  const storage = { local: { get: async () => ({ weTimeTenant: {} }) } };
+  const entry = await workbench(t, { storage, existingSource: false, hostGranted: false, toolbarSource: false });
+  await entry.whenIdle();
+  assert.equal(entry.byId('connect').textContent, '设置 WE-Time');
+  assert.equal(entry.byId('notice').dataset.tone, 'warning');
+  assert.deepEqual(entry.logins, []);
 });
 
 test('closing the pending official login allows manual reconnect without another automatic login', async t => {
@@ -1984,6 +2022,7 @@ test('closing the pending official login allows manual reconnect without another
   await waitUntil(() => entry.logins.length > 0, 'expected one official login');
   await entry.returnToWorkbench({ closeLogin: true });
   await entry.returnToWorkbench();
+  assert.match(entry.byId('notice').textContent, /「飞书认证」/);
   assert.deepEqual(entry.logins, [foregroundLogin]);
   assert.deepEqual(entry.permissionRequests, []);
   assert.equal(entry.byId('connect').hidden, false);
@@ -2372,6 +2411,7 @@ test('an expired session pauses after the first submission attempt without switc
   assert.match(batch.byId('leave-queue-status').textContent, /已暂停/);
   assert.match(batch.byId('leave-queue-detail').textContent, /登录失效/);
   assert.equal(batch.byId('connect').hidden, false);
+  assert.equal(batch.byId('connect').dataset.layout, 'inline');
 });
 
 test('manual refresh dismisses the queue and reconciles the active form alongside an older cancelled form', async t => {

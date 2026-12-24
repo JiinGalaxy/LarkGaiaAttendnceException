@@ -152,7 +152,7 @@ export async function refreshSleepingSource(source, onRefreshing) {
       if (ready.frozen || ready.discarded) return failed;
       const route = refreshRoute(ready);
       if (['#/login', '#/sso', '#/oauth'].includes(route)) {
-        return { error: 'LOGIN_REQUIRED', message: 'WE-Time 登录已失效，请重新通过飞书连接。' };
+        return { error: 'LOGIN_REQUIRED', message: '登录已失效，请重新完成飞书认证。' };
       }
       return reloadableRoutes.has(route) ? { reloaded: true } : unavailable;
     });
@@ -181,7 +181,7 @@ function isLoginHome(url) {
 }
 
 export async function checkSourceSession(source) {
-  const unavailable = { error: 'UNAVAILABLE', message: '暂时无法核对飞书登录状态，请点「连接 WE-Time」重新认证。' };
+  const unavailable = { error: 'UNAVAILABLE', message: '暂时无法核对登录状态，请点「飞书认证」重试。' };
   const tab = await getSource(source?.id, await getTenantSettings());
   if (!tab || tab.windowId !== source.windowId) return unavailable;
   if (tab.status === 'loading') return { error: 'SOURCE_LOADING', message: 'WE-Time 页面仍在加载，加载后请重新连接。' };

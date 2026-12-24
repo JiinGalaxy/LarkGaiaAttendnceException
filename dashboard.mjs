@@ -94,7 +94,7 @@ const ui = {
 
 const sources = new URLSearchParams(location.search).getAll('source');
 const validSource = sources.length === 1 && /^[1-9]\d*$/.test(sources[0]) && Number.isSafeInteger(Number(sources[0]));
-const connectMessage = '请先通过飞书连接 WE-Time。';
+const connectMessage = '使用飞书账号登录，查看考勤异常和审批记录。';
 const loginMessage = '请在飞书页面完成认证，工作台会自动切回并读取记录。';
 const verifyLoginMessage = '正在核对飞书登录状态…';
 let activeView = 'attendance';
@@ -166,7 +166,7 @@ function notifyCurrent(message, tone = '') {
   else notify(message, tone);
 }
 
-function showConnect(message = connectMessage, signInRequired = false) {
+function showConnect(message, signInRequired = false) {
   if (signInRequired) {
     mustSignIn = true;
     awaitingLogin = null;
@@ -174,9 +174,12 @@ function showConnect(message = connectMessage, signInRequired = false) {
   }
   const waiting = awaitingLogin !== null;
   ui.connect.hidden = waiting;
-  ui.connect.textContent = tenantConfigured ? '连接 WE-Time' : '设置 WE-Time';
-  const notice = tenantConfigured ? message : '请先填写 WE-Time 企业代码和飞书应用 ID。';
-  notifyCurrent(waiting ? loginMessage : notice, waiting ? '' : 'warning');
+  ui.connect.textContent = tenantConfigured ? '飞书认证' : '设置 WE-Time';
+  // Keep in-progress work visible if an existing session needs reauthentication.
+  ui.connect.dataset.layout = tenantConfigured && connectedTabId === null ? 'welcome' : 'inline';
+  if (waiting) return notifyCurrent(loginMessage);
+  if (!tenantConfigured) return notifyCurrent('请先填写 WE-Time 企业代码和飞书应用 ID。', 'warning');
+  notifyCurrent(message || connectMessage, message ? 'warning' : 'intro');
 }
 
 async function findCurrentSource({ includeDiscarded = false } = {}) {
@@ -864,7 +867,7 @@ function showPartialAttendance(source, response, attendance = response) {
 
 function showReadFailure(result) {
   if (result?.error === 'LOGIN_REQUIRED') {
-    showConnect(result.message || 'WE-Time 登录已失效，请重新通过飞书连接。', true);
+    showConnect(result.message || '登录已失效，请重新完成飞书认证。', true);
     return;
   }
   notify(result?.message || '本次未读齐 WE-Time 的异常或请假单，请刷新核对。', 'warning');
@@ -895,8 +898,8 @@ function canReconnectAfterCheck(result) {
 function showSessionCheckFailure(result) {
   const expired = result?.error === 'LOGIN_REQUIRED';
   const canReconnect = canReconnectAfterCheck(result);
-  showConnect(expired ? '飞书登录已失效，请重新连接 WE-Time。' : canReconnect
-    ? '暂时无法核对飞书登录状态，请点「连接 WE-Time」重新认证。'
+  showConnect(expired ? '登录已失效，请重新完成飞书认证。' : canReconnect
+    ? '暂时无法核对登录状态，请点「飞书认证」重试。'
     : result.message, canReconnect);
 }
 
@@ -1022,7 +1025,7 @@ async function refresh({ autoConnect = false, refreshForms = false } = {}) {
     await reconcilePunchRefresh(source, snapshot);
   } catch {
     progress?.markFailed();
-    showConnect('暂时无法读取 WE-Time。请重新连接或刷新核对。');
+    showConnect('暂时无法读取 WE-Time。请点「刷新核对」或重新完成飞书认证。');
   } finally {
     setBusy(false);
   }
@@ -1034,7 +1037,7 @@ async function connect() {
   setBusy(true);
   try {
     if (!await requestSourceAccess()) {
-      showConnect('已跳过 WE-Time 页面访问授权。点「连接 WE-Time」可重新授权。');
+      showConnect('未获得 WE-Time 页面访问权限。请点「飞书认证」重新授权。');
       return;
     }
     const source = mustSignIn ? null : await findSource(preferredTabId);
@@ -1055,7 +1058,7 @@ async function connect() {
     }
     await beginLogin();
   } catch {
-    showConnect('暂时无法打开飞书登录，请重新连接。');
+    showConnect('暂时无法打开飞书登录页，请点「飞书认证」重试。');
   } finally {
     setBusy(false);
   }
@@ -1759,7 +1762,7 @@ async function runLeaveRequests({ entries, description, kind, tabId, period, sin
         if (single) notifySingleLeave(batch);
         else if (requiresRefresh) {
           const nextStep = mustSignIn
-            ? '请重新连接 WE-Time，再核对本批提交结果。'
+            ? '请重新完成飞书认证，再核对本批提交结果。'
             : unresolvedLeaveEntries(batch).length ? '工作台会继续回查提交结果。也可点「刷新核对」。' : '请点「刷新核对」查看最新记录。';
           notify(nextStep, 'warning');
         }
@@ -1914,7 +1917,7 @@ async function submitWithdrawal(command, tabId) {
     const source = await findSource(tabId);
     if (source?.id !== tabId) {
       clearResults();
-      showConnect('原 WE-Time 标签页已经关闭或切换，请重新连接核对。');
+      showConnect('原 WE-Time 标签页已经关闭或切换，请重新完成飞书认证。');
       return;
     }
     const { processId, type, start, end, status } = command.form;
@@ -2193,7 +2196,7 @@ ui.estimate.addEventListener('click', async () => {
     const recovery = await refreshSleepingSource(source, message => { status.textContent = message; });
     if (recovery?.error) throw new Error(recovery.message);
     const session = await checkSourceSession(source);
-    if (!session?.ok) throw new Error(session?.message || '请重新连接 WE-Time。');
+    if (!session?.ok) throw new Error(session?.message || '请重新完成飞书认证。');
     const result = await readAttendance(source, { estimate: period });
     if (result.error) throw new Error(result.message);
     if (!ui.estimateDialog.open) return;
@@ -2279,6 +2282,6 @@ chrome.tabs.onRemoved.addListener(tabId => {
   awaitingLogin = null;
   preferredTabId = null;
   ui.refresh.hidden = true;
-  showConnect('飞书登录页已关闭。点「连接 WE-Time」重试。');
+  showConnect('飞书登录页已关闭。点「飞书认证」重试。');
 });
 refresh({ autoConnect: true });
