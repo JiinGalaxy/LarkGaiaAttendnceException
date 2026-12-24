@@ -1,6 +1,6 @@
 # AEOMS 安装包签名与发布验收
 
-**0.5.18 的签名状态**　扩展 CRX 沿用原有签名。Windows EXE 和 macOS PKG 均未做发行签名，PKG 未经 Apple 公证。未签名发行包用 `--unsigned-release` 单独构建，操作见[维护者发布](../README.md#维护者发布)。`--unsigned-test` 生成的文件仅供本地测试。
+**0.5.19 的签名状态**　扩展 CRX 沿用原有签名。Windows EXE 和 macOS PKG 均未做发行签名，PKG 未经 Apple 公证。未签名发行包用 `--unsigned-release` 单独构建，操作见[维护者发布](../README.md#维护者发布)。`--unsigned-test` 生成的文件仅供本地测试。
 
 以下流程供将来申请证书后使用。目前签名流程仅用模拟证书信息和模拟服务回执做过测试。
 

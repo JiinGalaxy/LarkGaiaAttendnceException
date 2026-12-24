@@ -305,6 +305,11 @@ body[data-background-motion="playing"] .workbench-world { animation-play-state: 
   box-shadow: 0 3px 10px #0005;
   font-size: 12px;
 }
+.brand-version-status a {
+  color: var(--accent);
+  text-decoration: underline;
+  white-space: nowrap;
+}
 .brand-version-status[data-fading="true"] {
   opacity: 0;
   transition: opacity 300ms ease-out;

@@ -37,13 +37,31 @@ class SetupTests(unittest.TestCase):
         with patch('aeoms_setup.write_verified_release',
                    side_effect=lambda _, v, folder: create_extension(folder, v)), patch('aeoms_setup.install_host') as host:
             target = setup(self.root, self.crx, '0.5.16', home=self.home)
-            self.assertEqual(target, self.root / 'Extension')
+            self.assertEqual(target, self.home / 'Applications/AEOMS/Extension')
+            self.assertFalse((self.root / 'Extension').exists())
             host.assert_called_once_with(target, path_id(target), 'stable', home=self.home)
-            self.assertEqual(setup(self.root, self.crx, '0.5.16'), target)
+            self.assertEqual(setup(self.root, self.crx, '0.5.16', home=self.home), target)
             (target / 'dashboard.mjs').write_text('changed')
             with self.assertRaises(UpdateError):
-                setup(self.root, self.crx, '0.5.16')
+                setup(self.root, self.crx, '0.5.16', home=self.home)
             self.assertEqual((target / 'dashboard.mjs').read_text(), 'changed')
+
+    def test_mac_preserves_bound_library_install_and_browser_id(self):
+        self.root = self.home / 'Library/Application Support/AEOMS'
+        self.root.mkdir(parents=True)
+        original = self.bind('Library/Application Support/AEOMS/Extension', '0.5.18')
+        with patch('aeoms_setup.install_update') as update, patch('aeoms_setup.install_host') as host:
+            self.assertEqual(setup(self.root, self.crx, '0.5.19', home=self.home), original)
+        self.assertEqual(update.call_args.args, (original, '0.5.18', '0.5.19'))
+        host.assert_called_once_with(original, path_id(original), 'stable', home=self.home)
+        self.assertFalse((self.home / 'Applications/AEOMS').exists())
+
+    def test_mac_rejects_redirected_applications_folder(self):
+        (self.home / 'Applications').symlink_to(self.home, target_is_directory=True)
+        with patch('aeoms_setup.install_host') as host, self.assertRaisesRegex(UpdateError, '符号链接'):
+            setup(self.root, self.crx, '0.5.19', home=self.home)
+        host.assert_not_called()
+        self.assertFalse((self.root / 'Extension').exists())
 
     def test_reuses_one_binding_and_refuses_multiple(self):
         target = self.bind('原安装 目录')
@@ -54,18 +72,18 @@ class SetupTests(unittest.TestCase):
 
     def test_host_not_registered_for_invalid_package(self):
         with patch('aeoms_setup.install_host') as host, self.assertRaises(ValueError):
-            setup(self.root, self.crx, '0.5.16')
+            setup(self.root, self.crx, '0.5.16', home=self.home)
         host.assert_not_called()
-        self.assertFalse((self.root / 'Extension').exists())
+        self.assertFalse((self.home / 'Applications/AEOMS/Extension').exists())
 
     def test_no_downgrade_or_unrelated_overwrite(self):
         folder = self.bind('newer', '0.5.17')
         with self.assertRaises(UpdateError):
-            setup(self.root, self.crx, '0.5.16')
+            setup(self.root, self.crx, '0.5.16', home=self.home)
         self.assertEqual((folder / 'dashboard.mjs').read_text(), '0.5.17')
         (folder / 'unrelated.txt').touch()
         with self.assertRaises(UpdateError):
-            setup(self.root, self.crx, '0.5.18')
+            setup(self.root, self.crx, '0.5.18', home=self.home)
         self.assertTrue((folder / 'unrelated.txt').exists())
 
     def test_shortcut_does_not_replace_existing_application(self):

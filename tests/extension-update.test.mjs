@@ -16,7 +16,11 @@ function mountBadge(t, { installed = '0.5.2', published = '0.5.3', updateUrl, ru
     setAttribute() {},
     addEventListener(event, handler) { if (event === 'click') this.click = handler; },
   };
-  const status = { hidden: true, textContent: '', dataset: {} };
+  const status = {
+    hidden: true, textContent: '', dataset: {},
+    ownerDocument: { createElement: () => ({}) },
+    append(link) { this.link = link; },
+  };
   const tabsOpened = [];
   t.mock.timers.enable({ apis: ['setTimeout'] });
   t.mock.method(globalThis, 'setInterval', () => 1);
@@ -160,6 +164,155 @@ test('can download instead if the browser does not prepare the managed update', 
   assert.deepEqual(reloads, []);
   assert.deepEqual(tabsOpened, [nextZip]);
 });
+
+test('Windows prompts inside the click and continues to the freshly checked version without a ZIP', async t => {
+  const events = [];
+  const grant = Promise.withResolvers();
+  let version = '0.5.3';
+  let allowed = false;
+  const { button, status, tabsOpened } = mountBadge(t, {
+    runtimeOptions: {
+      async getPlatformInfo() { return { os: 'win' }; },
+      async sendNativeMessage(host, message) {
+        assert.ok(allowed);
+        assert.equal(host, 'com.aeoms.local_update');
+        assert.deepEqual(message, { operation: 'install', currentVersion: '0.5.2', version: '0.5.4' });
+        events.push('install');
+        return { ok: true, version: message.version };
+      },
+    },
+    permissions: {
+      request(details) {
+        assert.deepEqual(details, { permissions: ['nativeMessaging'] });
+        events.push('prompt');
+        return grant.promise;
+      },
+    },
+    async request() {
+      events.push('feed');
+      return { ok: true, json: async () => ({ version }) };
+    },
+    async reloadWhenIdle(target, prepare) {
+      events.push('lock');
+      if (!await prepare()) return false;
+      events.push('reload ' + target);
+      return true;
+    },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(events, ['feed']);
+  const updating = button.click();
+  assert.deepEqual(events, ['feed', 'prompt']);
+  await button.click();
+  assert.equal(button.disabled, true);
+  version = '0.5.4';
+  allowed = true;
+  grant.resolve(true);
+  await updating;
+  assert.deepEqual(events, ['feed', 'prompt', 'feed', 'lock', 'install', 'reload 0.5.4']);
+  assert.match(status.textContent, /正在重新加载/);
+  assert.deepEqual(tabsOpened, []);
+});
+
+test('first grant uses a fresh extension page when Edge does not expose native messaging until navigation', async () => {
+  const events = [];
+  const runtime = { getURL: name => 'chrome-extension://test/' + name };
+  const frame = {
+    contentWindow: { chrome: { runtime: {
+      async sendNativeMessage(host, command) {
+        assert.equal(host, 'com.aeoms.local_update');
+        events.push(command.operation);
+        await Promise.resolve();
+        assert.ok(!events.includes('remove'));
+        return { ok: true, version: '0.5.3' };
+      },
+    } } },
+    remove() { events.push('remove'); },
+  };
+  const doc = {
+    createElement(tag) { assert.equal(tag, 'iframe'); return frame; },
+    body: { append(element) {
+      assert.equal(element.hidden, true);
+      assert.equal(element.src, 'chrome-extension://test/native-update.html');
+      events.push('load');
+      element.onload();
+    } },
+  };
+  const message = { operation: 'install', currentVersion: '0.5.2', version: '0.5.3' };
+  const response = await updateModule.sendLocalUpdateMessage(runtime, message, doc);
+  assert.deepEqual(response, { ok: true, version: '0.5.3' });
+  assert.deepEqual(events, ['load', 'install', 'remove']);
+  frame.contentWindow.chrome.runtime.sendNativeMessage = async () => { throw Error('No host'); };
+  await assert.rejects(updateModule.sendLocalUpdateMessage(runtime, { operation: 'status' }, doc), /No host/);
+  assert.deepEqual(events.slice(3), ['load', 'remove']);
+});
+
+test('declining or blocking the permission never installs or downloads, and the next click can retry', async t => {
+  let prompts = 0;
+  let calls = 0;
+  const { button, status, tabsOpened } = mountBadge(t, {
+    runtimeOptions: {
+      async getPlatformInfo() { return { os: 'mac' }; },
+      async sendNativeMessage() { calls++; throw new Error('Host missing'); },
+    },
+    permissions: { async request() {
+      prompts++;
+      if (prompts === 2) throw new Error('Blocked by browser policy');
+      return prompts === 3;
+    } },
+    reloadWhenIdle: (_, prepare) => prepare(),
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  for (const reason of [/未授权/, /无法申请/]) {
+    await button.click();
+    assert.match(status.textContent, reason);
+    assert.equal(button.disabled, false);
+    assert.equal(status.link.href, nextZip);
+    assert.equal(calls, 0);
+  }
+  await button.click();
+  assert.equal(calls, 1);
+  assert.match(status.textContent, /无法连接本机更新助手/);
+  assert.equal(button.disabled, false);
+  assert.deepEqual(tabsOpened, []);
+});
+
+test('permission granted with a failed feed refresh cannot install a stale cached version', async t => {
+  let offline = false;
+  let installs = 0;
+  const { button, status, tabsOpened } = mountBadge(t, {
+    runtimeOptions: {
+      async getPlatformInfo() { return { os: 'win' }; },
+      async sendNativeMessage() { installs++; },
+    },
+    permissions: { request: async () => true },
+    async request() {
+      if (offline) throw new Error('Offline');
+      return { ok: true, json: async () => ({ version: '0.5.3' }) };
+    },
+    reloadWhenIdle: (_, prepare) => prepare(),
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  offline = true;
+  await button.click();
+  assert.equal(installs, 0);
+  assert.match(status.textContent, /无法检查/);
+  assert.deepEqual(tabsOpened, []);
+});
+
+for (const [os, updateUrl] of [['linux', undefined], ['win', nativeFeed]]) {
+  test(`does not request native access for ${updateUrl ? 'managed' : os} installations`, async t => {
+    let prompts = 0;
+    const { button, tabsOpened } = mountBadge(t, {
+      updateUrl, runtimeOptions: { async getPlatformInfo() { return { os }; } },
+      permissions: { async request() { prompts++; return true; } },
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    await button.click();
+    assert.equal(prompts, 0);
+    assert.deepEqual(tabsOpened, [nextZip]);
+  });
+}
 
 test('installs a local update under the workbench lock and reloads only after the matched receipt', async t => {
   const sequence = [];

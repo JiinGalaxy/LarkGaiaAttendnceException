@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="360" viewBox="0 0 1120 360" role="img" aria-labelledby="title desc">
+  <title id="title">在 macOS 上安装并加载 AEOMS</title>
+  <desc id="desc">确认安装包可信并完成安装。打开浏览器的扩展管理页，通过个人文件夹中的应用程序找到 AEOMS，选择包含 manifest.json 的 Extension 文件夹。</desc>
+  <style>
+    text {font:18px "PingFang SC","Microsoft YaHei",sans-serif;fill:#182b42}
+    .heading {font-weight:600;font-size:23px}
+    .note {font-size:16px;fill:#415975}
+    .white {font-weight:600;fill:white}
+    .path {font:18px Menlo,monospace;fill:#1554a6}
+  </style>
+  <defs>
+    <g id="folder">
+      <path fill="#428bc8" d="M0 2Q0 0 3 0H11L14 3H26Q28 3 28 6V18H0Z"/>
+      <rect y="5" width="28" height="16" rx="2" fill="#73c8fa"/>
+    </g>
+  </defs>
+  <rect width="1120" height="360" rx="16" fill="#eff4fa"/>
+  <g transform="translate(20,20)">
+    <rect width="404" height="320" rx="12" fill="white" stroke="#cad6e5"/>
+    <text x="24" y="41" class="heading">1　安装 AEOMS-Setup.pkg</text>
+    <text x="24" y="83">核对校验值后，双击安装包。</text>
+    <text x="24" y="117" class="note">若系统提示无法验证开发者，请先确认</text>
+    <text x="24" y="142" class="note">来源可信且公司允许安装，再打开</text>
+    <rect x="24" y="162" width="356" height="93" rx="9" fill="#f0f3f8"/>
+    <text x="39" y="190">系统设置 → 隐私与安全性</text>
+    <text x="39" y="232" class="note">AEOMS-Setup.pkg</text>
+    <rect x="264" y="205" width="102" height="36" rx="8" fill="#1261c4"/>
+    <text x="315" y="230" text-anchor="middle" class="white">仍要打开</text>
+    <text x="24" y="292">按安装器提示完成安装。</text>
+  </g>
+  <g transform="translate(440,20)">
+    <rect width="660" height="320" rx="12" fill="white" stroke="#cad6e5"/>
+    <text x="24" y="41" class="heading">2　在 Edge 或 Chrome 中加载扩展</text>
+    <text x="24" y="79">首次安装时，从个人文件夹进入「应用程序」。</text>
+    <rect x="24" y="99" width="612" height="114" rx="9" fill="#f0f3f8"/>
+    <path d="M54 154H263M54 186H263M263 99V213" stroke="#cbd7e7" fill="none"/>
+    <use href="#folder" x="40" y="113"/>
+    <text x="78" y="131">应用程序</text>
+    <use href="#folder" x="64" y="149"/>
+    <text x="102" y="167">AEOMS</text>
+    <rect x="80" y="176" width="168" height="31" rx="6" fill="#1261c4"/>
+    <use href="#folder" x="88" y="180"/>
+    <text x="126" y="198" class="white">Extension</text>
+    <text x="283" y="137">选中整个 Extension 文件夹</text>
+    <text x="283" y="168" class="note">里面应有 manifest.json 文件。</text>
+    <text x="283" y="195" class="note">重装时，以访达选中的原目录为准。</text>
+    <text x="24" y="249">也可以按 ⇧⌘G，输入下方路径后按回车</text>
+    <rect x="24" y="262" width="612" height="40" rx="8" fill="#eaf3ff"/>
+    <text x="40" y="288" class="path">~/Applications/AEOMS/Extension</text>
+  </g>
+</svg>

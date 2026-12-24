@@ -16,7 +16,7 @@ from package_release import PROJECT, UPDATE_URL
 CRX_ID = PUBLISHER_KEY_SHA256[:32].translate(HEX_TO_ID)
 
 
-def choose_target(root):
+def choose_target(root, *, home=None):
     # Reuse a single verified binding so the user's existing browser ID and settings survive.
     targets = set()
     for config in (root / 'EdgeLocalUpdate').glob('*/local-update.json'):
@@ -33,7 +33,10 @@ def choose_target(root):
             continue
     if len(targets) > 1:
         raise UpdateError('MULTIPLE', '检测到多个已绑定目录，请在原工作台点击版本号更新。')
-    return next(iter(targets), root / 'Extension')
+    if targets:
+        return next(iter(targets))
+    # Only the browser's unpacked extension belongs in the user's visible Applications folder.
+    return (home or Path.home()).resolve() / 'Applications/AEOMS/Extension'
 
 
 def setup(root, package, version, *, home=None, selected_root=False, windows_browsers=None):
@@ -41,7 +44,7 @@ def setup(root, package, version, *, home=None, selected_root=False, windows_bro
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     with host_lock(root):
         # A Windows directory selection must take precedence over a previous binding.
-        target = root / 'Extension' if selected_root else choose_target(root)
+        target = root / 'Extension' if selected_root else choose_target(root, home=home)
         if target.is_symlink() or target.resolve() != target:
             raise UpdateError('INVALID_TARGET', '安装目录不能是符号链接。')
         artifact = package.read_bytes()
@@ -58,7 +61,8 @@ def setup(root, package, version, *, home=None, selected_root=False, windows_bro
                     if not matches_release(target, Path(temp)):
                         raise UpdateError('CONFLICT', '同版本目录内容不同，已保留原文件。')
         else:
-            with tempfile.TemporaryDirectory(dir=root) as temp:
+            target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=target.parent) as temp:
                 stage = Path(temp) / 'Extension'
                 stage.mkdir()
                 write_verified_release(artifact, version, stage)
