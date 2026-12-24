@@ -264,7 +264,6 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
     processedCount: byId('processed-count'),
     processedRecords: byId('processed-records'),
     processedRows: byId('processed-rows'),
-    processedMore: byId('processed-more'),
     notice: byId('approval-notice'),
     queue: byId('approval-queue'),
     queueStatus: byId('approval-queue-status'),
@@ -378,7 +377,6 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
     const locked = isQueueLocked();
     const selectable = items.filter(item => !stillChecking.has(item.id));
     ui.refresh.disabled = isBusy();
-    ui.processedMore.disabled = isBusy() || !history?.next;
     for (const tab of ui.tabs) tab.setAttribute('aria-disabled', String(isBusy()));
     ui.agree.disabled = ui.reject.disabled = locked || !selected.size;
     const marked = selectable.filter(item => flags.has(item.id)).length;
@@ -401,7 +399,6 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
     history = null;
     ui.processedRows.replaceChildren();
     ui.processedRecords.hidden = true;
-    ui.processedMore.hidden = true;
     ui.processedCount.textContent = '';
   }
 
@@ -1081,80 +1078,111 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
     }
   }
 
-  function showHistory({ items, incomplete, next }, loadingDetails = false) {
-    const rows = items.map(item => {
+  function displayHistoryPage(list, page) {
+    const entries = page.items.map(item => {
       const row = element('tr');
       const approved = item.decision === 'agree';
       const result = element('td', approved ? '通过' : '驳回', approved ? 'approved-result' : 'rejected-result');
       row.append(element('td', item.applicant || '—'), element('td', item.title),
-        element('td', displayedPeriod(item) || '未列出'),
-        detailCell(item.detailDescription || item.description || item.detailReason || item.reason), result);
-      return row;
+        element('td', displayedPeriod(item) || '未列出'), detailCell(item.description || item.reason), result);
+      // New pages usually append, but the other decision stream can already have older rows.
+      const times = list.signedTimes;
+      let index = times.length;
+      while (index && times[index - 1] < item.signedAt) index--;
+      if (index === times.length) ui.processedRows.append(row);
+      else ui.processedRows.insertBefore(row, ui.processedRows.children[index]);
+      times.splice(index, 0, item.signedAt);
+      return { item, row };
     });
-    ui.processedRows.replaceChildren(...rows);
-    ui.processedRecords.hidden = !rows.length;
-    ui.processedMore.hidden = !next;
-    const count = (next ? '本月已加载 ' : '本月已处理 ') + rows.length + ' 张';
-    ui.processedCount.textContent = rows.length || next ? count + (loadingDetails ? ' · 正在补充单据详情…' : '') : '';
-    if (!rows.length && !next) notify('本月还没有已处理的审批记录', 'empty');
-    else if (incomplete) notify('部分单据详情未读齐，请刷新已处理记录。', 'warning');
-    else notify('');
+    if (entries.length) ui.processedRecords.hidden = false;
+    const progress = page.next ? '正在后台加载…' : '正在补充单据详情…';
+    ui.processedCount.textContent = '本月已加载 ' + list.signedTimes.length + ' 张 · ' + progress;
+    notify('');
+    return entries;
   }
 
-  async function refreshHistory({ more = false, returning = false } = {}) {
-    if (isBusy() || !historyOpen || (more && !history?.next)) return;
-    setBusy(true);
-    if ((!more && !returning) || history?.month !== historyMonth()) clearHistory();
+  function historyInterrupted(list, error) {
+    if (error?.error === 'LOGIN_REQUIRED' || error?.error === 'HISTORY_CHANGED' || list.month !== historyMonth()) {
+      clearHistory();
+      return readFailed(list.month !== historyMonth() ? { message: '已进入新月份，请刷新已处理记录。' } : error);
+    }
+    const count = list.signedTimes.length;
+    ui.processedCount.textContent = count ? '本月已加载 ' + count + ' 张' : '';
+    if (terminalReadError(error)) return readFailed(error);
+    notify(count ? '本月审批记录未全部加载，请点「刷新已处理」重试。' : '无法读取本月审批记录，请稍后刷新。', 'warning');
+  }
+
+  async function loadHistory(source, list) {
+    // A refresh, account reset or switch to Pending invalidates the old list and all its callbacks.
+    const current = () => history === list && list.month === historyMonth();
+    let cursor = null;
+    try {
+      do {
+        const deadline = Date.now() + queueWaitMs;
+        const request = readApprovalTransport(source, deadline);
+        let entries;
+        const result = await readMonthlyApprovals(command =>
+          current() ? request(command) : { error: 'CANCELLED' }, {
+          deadline, cursor,
+          onPage(page) {
+            if (current()) entries = displayHistoryPage(list, page);
+          },
+        });
+        if (history !== list) return;
+        if (!current() || result.error) return historyInterrupted(list, result);
+        if (!cursor) onConnected(source);
+        if (history !== list) return;
+        list.approver = result.approver;
+        list.incomplete ||= result.incomplete;
+        entries ??= displayHistoryPage(list, result);
+        for (const { item, row } of entries) {
+          if (item.exceptionTime) row.children[2].textContent = displayedPeriod(item);
+          const description = item.detailDescription || item.detailReason;
+          if (description) row.children[3].textContent = description;
+        }
+        cursor = result.next;
+      } while (cursor);
+      const count = list.signedTimes.length;
+      list.complete = true;
+      ui.processedCount.textContent = count ? '本月已处理 ' + count + ' 张' : '';
+      if (!count) notify('本月还没有已处理的审批记录', 'empty');
+      else if (list.incomplete) notify('部分单据详情未读齐，请刷新已处理记录。', 'warning');
+    } catch {
+      if (history === list) historyInterrupted(list);
+    } finally {
+      list.loading = false;
+    }
+  }
+
+  async function refreshHistory({ returning = false } = {}) {
+    if (isBusy() || !historyOpen) return;
+    if (returning && history?.loading && history.month === historyMonth()) return;
+    if (!returning || history?.month !== historyMonth() || !history?.complete) clearHistory();
     if (!history) notify('正在读取本月已处理的审批记录…');
-    else if (more) ui.processedMore.textContent = '正在加载…';
+    setBusy(true);
     try {
       const source = await findCurrentSource({ includeDiscarded: true });
       if (history && history.sourceId !== source?.id) clearHistory();
       if (!source) return onConnectNeeded();
       const recovery = await refreshSleepingSource(source, notify);
       if (recovery?.error) {
-        if (returning || recovery.error === 'LOGIN_REQUIRED') clearHistory();
+        clearHistory();
         return readFailed(recovery);
       }
-      const deadline = Date.now() + queueWaitMs;
-      const request = readApprovalTransport(source, deadline);
-      if (returning && history && !recovery?.reloaded) {
+      if (history && !recovery?.reloaded) {
+        const request = readApprovalTransport(source, Date.now() + 2000);
         const context = await waitForResponse(request({ op: 'monthly-context' }), 2000, null);
         if (context?.ok && context.approver === history.approver && history.month === historyMonth()) return;
       }
-      if (returning || recovery?.reloaded) clearHistory();
-      const previous = history;
-      const merge = page => ({
-        ...page, sourceId: source.id, incomplete: page.incomplete || Boolean(previous?.incomplete),
-        items: previous ? previous.items.concat(page.items).sort((a, b) => b.signedAt - a.signedAt) : page.items,
-      });
-      const result = await readMonthlyApprovals(request, {
-        deadline, cursor: previous?.next,
-        onPage(page) {
-          if (page.month === historyMonth()) showHistory(merge(page), true);
-        },
-      });
-      if (result.error === 'LOGIN_REQUIRED' || result.error === 'HISTORY_CHANGED' ||
-          (!result.error && result.month !== historyMonth())) {
-        clearHistory();
-        return readFailed(result.error ? result : { message: '已进入新月份，请刷新已处理记录。' });
-      }
-      if (result.error) {
-        if (previous) showHistory(previous);
-        else clearHistory();
-        if (terminalReadError(result)) return readFailed(result);
-        notify(previous ? '未能读取下一批记录，请再点「加载更多」或刷新已处理。' : '无法读取本月审批记录，请稍后刷新。', 'warning');
-        return;
-      }
-      onConnected(source);
-      history = merge(result);
-      showHistory(history);
+      clearHistory();
+      notify('正在读取本月已处理的审批记录…');
+      history = { month: historyMonth(), sourceId: source.id, signedTimes: [], loading: true, complete: false };
+      // Return the promise without holding the workbench lock during the background reads.
+      return loadHistory(source, history);
     } catch {
-      if (more && history) showHistory(history);
-      else clearHistory();
+      clearHistory();
       notify('无法读取本月审批记录，请稍后刷新。', 'warning');
     } finally {
-      ui.processedMore.textContent = '加载更多';
       setBusy(false);
     }
   }
@@ -1186,7 +1214,6 @@ export function createApprovalPanel({ findCurrentSource, isBusy, setBusy, onConn
   });
 
   ui.refresh.addEventListener('click', () => refresh({ force: true, dismissProgress: true, recoverSleeping: true }));
-  ui.processedMore.addEventListener('click', () => refreshHistory({ more: true }));
   ui.selectAll.addEventListener('change', () => {
     if (isQueueLocked()) return;
     selected = ui.selectAll.checked ? new Set(items.filter(item => !stillChecking.has(item.id)).map(item => item.id)) : new Set();

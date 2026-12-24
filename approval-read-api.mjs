@@ -359,23 +359,23 @@ export async function readMonthlyApprovals(request, {
   const changed = { error: 'HISTORY_CHANGED', message: '月份或登录账号已变化，请刷新已处理记录。' };
   if (cursor && cursor.month !== month) return changed;
   const query = approvalsRead(request, deadline);
-  // A restored WE-Time tab can be visible before its read client is ready.
-  const firstPageRead = async command => {
+  // Retry just the affected list request, never a login failure or an inconsistent page.
+  const listRead = async command => {
     const result = await query(command);
-    if (cursor || result?.error !== 'UNAVAILABLE' || Date.now() + 500 >= deadline) return result;
+    if (result?.error !== 'UNAVAILABLE' || Date.now() + 500 >= deadline) return result;
     await new Promise(resolve => setTimeout(resolve, 500));
     return query(command);
   };
   let formTypes = cursor?.formTypes;
   if (!formTypes) {
-    const types = await firstPageRead({ op: 'approval-types' });
+    const types = await listRead({ op: 'approval-types' });
     if (!types?.ok || !Array.isArray(types.data) || !types.data.length) return types?.error ? types : unavailable();
     formTypes = types.data;
   }
 
   let approver = cursor?.approver;
   const read = async command => {
-    const result = await (command.op === 'monthly-detail' ? query(command) : firstPageRead(command));
+    const result = await (command.op === 'monthly-detail' ? query(command) : listRead(command));
     if (result?.ok) {
       approver ??= result.approver;
       if (result.approver !== approver) return changed;

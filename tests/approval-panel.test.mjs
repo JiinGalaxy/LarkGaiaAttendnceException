@@ -14,6 +14,7 @@ class Element {
   setAttribute() {}
   setCustomValidity() {}
   append(...children) { this.children.push(...children); }
+  insertBefore(child, before) { this.children.splice(this.children.indexOf(before), 0, child); }
   replaceChildren(...children) { this.children = children; }
   querySelectorAll(selector) {
     if (selector === 'button.approval-record-action') {
@@ -1441,10 +1442,8 @@ test('processed tab merges signed pages without actions, excludes last month and
     return { ok: true, data: { count: 0, detail: [] } };
   } });
   await workbench.element('processed-tab').emit('click');
-  assert.equal(workbench.element('processed-more').hidden, false);
-  assert.equal(workbench.apiCalls.filter(call => call.page === 2).length, 0);
-  await workbench.element('processed-more').emit('click');
-  assert.equal(workbench.element('processed-more').hidden, true);
+  assert.equal(workbench.apiCalls.filter(call => call.page === 2).length, 1);
+  assert.equal(workbench.element('processed-count').textContent, '本月已处理 2 张');
   const rows = workbench.element('processed-rows').children;
   assert.equal(rows.length, 2);
   assert.deepEqual(rows[0].children.map(cell => cell.textContent),
@@ -1458,43 +1457,125 @@ test('processed tab merges signed pages without actions, excludes last month and
   assert.equal(workbench.writes, 0);
 });
 
-test('processed history appends rows, retries failed pages, and only resets on refresh or context change', async t => {
-  let offline = false;
+function historyFixture(t, intercept) {
   let approver = 'self';
-  const workbench = fixture(t, { approvalRead({ op, page }) {
+  const workbench = fixture(t, { async approvalRead(command) {
+    const { op, page } = command;
     if (op === 'approval-types') return { ok: true, data: ['Others'] };
     if (op === 'monthly-context') return { ok: true, approver };
-    if (op === 'monthly-rejected') return { ok: true, approver, data: { count: 0, detail: [] } };
-    if (offline) return { error: 'UNAVAILABLE' };
-    return { ok: true, approver, data: { count: 3, detail: [{ formType: 'SHIFT', ProcessId: 'P',
+    if (op !== 'monthly-approved') return { ok: true, approver, data: { count: 0, detail: [] } };
+    const result = { ok: true, approver, data: { count: 3, detail: [{ formType: 'SHIFT', ProcessId: 'P',
       WorkItemId: 'W' + page, ApplyDTM: 1, EmpName: approver + page }] } };
+    return (await intercept?.(page)) ?? result;
   } });
-  const rows = workbench.element('processed-rows');
-  const more = workbench.element('processed-more');
-  const pages = () => workbench.apiCalls.filter(c => c.op === 'monthly-approved').map(c => c.page);
-  await workbench.element('processed-tab').emit('click');
-  assert.deepEqual(pages(), [1]);
-  assert.equal(rows.children.length, 1);
-  offline = true;
-  await more.emit('click');
-  assert.equal(rows.children.length, 1);
-  assert.match(approvalStatus(workbench), /加载更多/);
+  return {
+    ...workbench, rows: workbench.element('processed-rows'), count: workbench.element('processed-count'),
+    pages: () => workbench.apiCalls.filter(c => c.op === 'monthly-approved').map(c => c.page),
+    switchAccount() { approver = 'other'; },
+  };
+}
+
+test('processed history renders immediately, automatically follows the cursor and keeps rows on return', async t => {
+  const gate = Promise.withResolvers();
+  const w = historyFixture(t, page => page === 2 ? gate.promise : undefined);
+  const loading = w.element('processed-tab').emit('click');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(w.pages(), [1, 2]);
+  assert.equal(w.rows.children.length, 1);
+  assert.match(w.count.textContent, /已加载 1 张.*后台/);
+  assert.equal(w.element('refresh-approvals').disabled, false);
+  await w.returnToWorkbench();
+  assert.deepEqual(w.pages(), [1, 2]);
+  gate.resolve();
+  await loading;
+  assert.deepEqual(w.pages(), [1, 2, 3]);
+  assert.equal(w.rows.children.length, 3);
+  assert.equal(w.count.textContent, '本月已处理 3 张');
+  await w.returnToWorkbench();
+  assert.deepEqual(w.pages(), [1, 2, 3]);
+  w.switchAccount();
+  await w.returnToWorkbench();
+  assert.deepEqual(w.rows.children.map(row => row.children[0].textContent), ['other1', 'other2', 'other3']);
+  assert.deepEqual(w.pages(), [1, 2, 3, 1, 2, 3]);
+});
+
+test('processed history retries a temporary failure, stops on persistent failure and keeps confirmed pages', async t => {
+  let offline = true;
+  const w = historyFixture(t, page => page === 2 && offline ? { error: 'UNAVAILABLE' } : undefined);
+  await w.element('processed-tab').emit('click');
+  assert.deepEqual(w.pages(), [1, 2, 2]);
+  assert.equal(w.rows.children.length, 1);
+  assert.match(approvalStatus(w), /刷新已处理/);
+  assert.doesNotMatch(w.count.textContent, /正在|已处理/);
   offline = false;
-  await Promise.all([more.emit('click'), more.emit('click')]);
-  await workbench.returnToWorkbench();
-  assert.deepEqual(pages(), [1, 2, 2]);
-  assert.equal(rows.children.length, 2);
-  await more.emit('click');
-  assert.equal(rows.children.length, 3);
-  assert.equal(more.hidden, true);
-  await workbench.element('refresh-approvals').emit('click');
-  assert.equal(rows.children.length, 1);
-  assert.equal(more.hidden, false);
-  approver = 'other';
-  await workbench.returnToWorkbench();
-  assert.equal(rows.children[0].children[0].textContent, 'other1');
-  assert.deepEqual(pages(), [1, 2, 2, 3, 1, 1]);
-  assert.equal(workbench.writes, 0);
+  await w.element('refresh-approvals').emit('click');
+  assert.deepEqual(w.pages(), [1, 2, 2, 1, 2, 3]);
+  assert.equal(w.rows.children.length, 3);
+});
+
+test('processed history ignores late responses after refresh or switching back to pending', async t => {
+  let gate = Promise.withResolvers();
+  const w = historyFixture(t, page => page === 2 ? gate?.promise : undefined);
+  const first = w.element('processed-tab').emit('click');
+  await new Promise(resolve => setImmediate(resolve));
+  const stale = gate;
+  gate = null;
+  await w.element('refresh-approvals').emit('click');
+  stale.resolve({ error: 'LOGIN_REQUIRED' });
+  await first;
+  assert.deepEqual(w.pages(), [1, 2, 1, 2, 3]);
+  assert.equal(w.rows.children.length, 3);
+  gate = Promise.withResolvers();
+  const loading = w.element('refresh-approvals').emit('click');
+  await new Promise(resolve => setImmediate(resolve));
+  await w.element('pending-tab').emit('click');
+  gate.resolve();
+  await loading;
+  assert.deepEqual(w.pages(), [1, 2, 1, 2, 3, 1, 2]);
+  assert.equal(w.rows.children.length, 0);
+  assert.equal(w.count.textContent, '');
+  assert.equal(w.element('pending-panel').hidden, false);
+});
+
+test('processed history rejects different approvers in the two initial streams', async t => {
+  const w = historyFixture(t, page => { if (page === 1) w.switchAccount(); });
+  await w.element('processed-tab').emit('click');
+  assert.deepEqual(w.pages(), [1]);
+  assert.equal(w.rows.children.length, 0);
+  assert.match(approvalStatus(w), /账号已变化/);
+});
+
+test('processed history clears earlier pages if the approver changes while paging', async t => {
+  const w = historyFixture(t, page => { if (page === 2) w.switchAccount(); });
+  await w.element('processed-tab').emit('click');
+  assert.deepEqual(w.pages(), [1, 2, 3]);
+  assert.equal(w.rows.children.length, 0);
+  assert.match(approvalStatus(w), /账号已变化/);
+});
+
+test('processed history recovers a temporary page failure and merges decisions without replacing earlier rows', async t => {
+  let previous;
+  const now = new Date();
+  const w = fixture(t, { approvalRead({ op, page }) {
+    if (op === 'approval-types') return { ok: true, data: ['Others'] };
+    const rejected = op === 'monthly-rejected';
+    const day = rejected ? 1 : 4 - page;
+    if (page === 2 && !previous) {
+      previous = [...w.element('processed-rows').children];
+      return { error: 'UNAVAILABLE' };
+    }
+    return { ok: true, approver: 'self', data: { count: rejected ? 1 : 2, detail: [{
+      formType: 'SHIFT', ProcessId: 'P', WorkItemId: 'W' + day, EmpName: 'day' + day, ApplyDTM: 1,
+      ApproveDTM: new Date(now.getFullYear(), now.getMonth(), day).getTime(),
+    }] } };
+  } });
+  await w.element('processed-tab').emit('click');
+  const rows = w.element('processed-rows').children;
+  assert.deepEqual(rows.map(row => row.children[0].textContent), ['day3', 'day2', 'day1']);
+  assert.equal(rows[0], previous[0]);
+  assert.equal(rows[2], previous[1]);
+  assert.equal(w.element('processed-count').textContent, '本月已处理 3 张');
+  assert.equal(w.writes, 0);
 });
 
 function flaggedQueue(t) {
