@@ -85,6 +85,25 @@ test('filters by decision month before detail requests and publishes rows before
   assert.equal(result.incomplete, false);
 });
 
+test('one unreadable explanation preserves its row, other details and the next monthly page', async () => {
+  const request = async ({ op, page, workItemId }) => {
+    if (op === 'approval-types') return success(authorized);
+    if (op === 'monthly-rejected') return success({ count: 0, detail: [] });
+    if (op === 'monthly-approved') return success({ count: 3, detail:
+      (page === 1 ? ['bad', 'ok'] : ['last']).map(WorkItemId => ({ ...leave, WorkItemId, ReasonDetail: '' })) });
+    return success({ formDetail: { get ReasonDetail() {
+      if (workItemId === 'bad') throw new TypeError('Unreadable field');
+      return workItemId;
+    } } });
+  };
+  const first = await readMonthlyApprovals(request, { now: december });
+  assert.equal(first.incomplete, true);
+  assert.deepEqual(first.items.map(item => item.detailDescription), [undefined, 'ok']);
+  const last = await readMonthlyApprovals(request, { now: december, cursor: first.next });
+  assert.equal(last.items[0].detailDescription, 'last');
+  assert.equal(last.next, null);
+});
+
 test('retries a failed history page without consuming it and never merges different accounts or duplicate work items', async () => {
   let scenario = 'first';
   const request = async ({ op, page }) => {

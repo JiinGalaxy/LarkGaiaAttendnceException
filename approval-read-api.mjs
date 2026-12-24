@@ -213,10 +213,11 @@ function missingNotes(row, item) {
   if (row.formType !== leaveType || !item.period) return null;
   const reason = !item.reason && (row.newWorkflow || row.IsShowReason === 'Y');
   const description = !item.description && (row.newWorkflow || row.IsShowReasonDetail === 'Y');
-  return reason || description ? { reason, description } : null;
+  // Keep the list fields with the lookup, even when the detail is read on a later page.
+  return reason || description ? { reason, description, header: row } : null;
 }
 
-function readApprovalNotes(form, item, notes, header) {
+function readApprovalNotes(form, item, notes) {
   const grouped = Array.isArray(form.List) && form.List.length ? form.List.flatMap(group => group?.Detail ?? []) :
     Array.isArray(form.data) && form.data.length ? form.data : null;
   if (grouped && grouped.length !== 1) return null;
@@ -225,13 +226,14 @@ function readApprovalNotes(form, item, notes, header) {
   const data = grouped?.[0] ?? form;
   const reason = notes.reason && raw(data.Reason);
   const leave = item.native.formType === leaveType;
+  const headerDetail = notes.header?.List?.[0]?.Detail?.[0];
   const description = notes.description && (leave
-    ? raw(data.ReasonDetail) || raw(form.ReasonDetail) || raw(header.List?.[0]?.Detail?.[0]?.ReasonDetail)
+    ? raw(data.ReasonDetail) || raw(form.ReasonDetail) || raw(headerDetail?.ReasonDetail)
     : raw(data.Remark));
   if (reason) item.detailReason = reason;
   // Preserve a verified empty field, but never treat a missing field or failed read as blank.
   const explicitBlank = notes.description && leave &&
-    [data, form, header, header.List?.[0]?.Detail?.[0]].some(row =>
+    [data, form, notes.header, headerDetail].some(row =>
       row?.ReasonDetail === null || (typeof row?.ReasonDetail === 'string' && !row.ReasonDetail.trim()));
   if (description || explicitBlank) item.detailDescription = description || '';
   return item;
@@ -279,7 +281,7 @@ async function readApprovalSnapshot(request, { includeExceptionTimes = true, inc
       const notes = includeDetails && missingNotes(row, item);
       if (!needsClock && !notes) continue;
       const detail = await readApprovalDetail(read, item);
-      const enriched = detail.error ? detail : needsClock ? readExceptionClock(detail.form, item) : readApprovalNotes(detail.form, item, notes, row);
+      const enriched = detail.error ? detail : needsClock ? readExceptionClock(detail.form, item) : readApprovalNotes(detail.form, item, notes);
       if (!enriched?.error) continue;
       if (!allowPartial || stopCodes.includes(enriched.error)) return { queue: enriched };
       missingDetails.push({ id: item.id, ...(needsClock ? { clock: true } : {}),
@@ -411,7 +413,7 @@ export async function readMonthlyApprovals(request, {
         if (notes.description && row.formType === leaveType && !row.multipleLeaveEntries) {
           item.description = raw(row.List?.[0]?.Detail?.[0]?.ReasonDetail);
         }
-        if (!item.description) details.push({ item, notes, row });
+        if (!item.description) details.push({ item, notes });
       }
     }
   }
@@ -419,10 +421,15 @@ export async function readMonthlyApprovals(request, {
   const page = { month, approver, items, next, incomplete: false };
   if (details.length) onPage?.(page);
   for (let i = 0; i < details.length; i += 4) {
-    const results = await Promise.all(details.slice(i, i + 4).map(async ({ item, clock, notes, row }) => {
+    const results = await Promise.all(details.slice(i, i + 4).map(async ({ item, clock, notes }) => {
       const result = await readApprovalDetail(read, item, 'monthly-detail');
       if (result.error) return result;
-      return clock ? readExceptionClock(result.form, item) : readApprovalNotes(result.form, item, notes, row);
+      try {
+        return clock ? readExceptionClock(result.form, item) : readApprovalNotes(result.form, item, notes);
+      } catch {
+        // A malformed optional detail must not stop the rest of this month's history.
+        return unavailable();
+      }
     }));
     const stopped = results.find(result => stopCodes.includes(result?.error) || result?.error === 'HISTORY_CHANGED');
     if (stopped) return stopped;

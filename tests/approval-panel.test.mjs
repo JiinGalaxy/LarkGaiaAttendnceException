@@ -1457,6 +1457,26 @@ test('processed tab merges signed pages without actions, excludes last month and
   assert.equal(workbench.writes, 0);
 });
 
+test('processed leave with a missing list description keeps both decisions and fills available details', async t => {
+  const header = { ...rejectionLeave, IsShowReasonDetail: 'Y', ApplyDTM: 1 };
+  const w = fixture(t, { approvalRead({ op, workItemId }) {
+    if (op === 'approval-types') return { ok: true, data: [header.formType] };
+    if (op === 'monthly-detail') {
+      const formDetail = workItemId === 'blank' ? { ReasonDetail: '' } :
+        workItemId === 'missing' ? {} : { List: [{ Detail: [{ ReasonDetail: '补充说明' }] }] };
+      return { ok: true, data: { formDetail } };
+    }
+    const ids = op === 'monthly-approved' ? ['blank', 'missing'] : ['filled'];
+    return { ok: true, data: { count: ids.length, detail: ids.map(WorkItemId => ({ ...header, WorkItemId })) } };
+  } });
+  await w.element('processed-tab').emit('click');
+  assert.equal(approvalStatus(w), '');
+  assert.equal(w.element('processed-count').textContent, '本月已处理 3 张');
+  assert.deepEqual(w.element('processed-rows').children.map(row => row.children.slice(3).map(cell => cell.textContent)),
+    [['—', '通过'], ['—', '通过'], ['补充说明', '驳回']]);
+  assert.equal(w.writes, 0);
+});
+
 function historyFixture(t, intercept) {
   let approver = 'self';
   const workbench = fixture(t, { async approvalRead(command) {
