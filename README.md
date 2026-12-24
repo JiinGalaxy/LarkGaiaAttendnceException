@@ -12,6 +12,8 @@ AEOMS 是一款浏览器扩展，用于处理 WE-Time 考勤异常、请假、�
 - 「一键调休」支持自定义请假理由。每笔按迟到分钟数匹配规则，提交前可单独修改。
 - 「我的审核」用橙色标出详细说明为空的请假单。点「一键驳回」可集中核对红色和橙色请假单，确认后逐张驳回。
 - 安装指南补充了 Windows 和 macOS 的安全提示、ZIP 备用安装步骤，以及两种浏览器的加载示意图。
+- Windows 0.5.17 用户如果遇到「无法读取本月审批记录」，可以[安装审批记录补丁](#windows-审批记录补丁)。补丁单独下载，原版 EXE 和扩展 ZIP 保持不变。
+- [个人开发者签名指南](docs/signing.md#个人开发者申请)补充了两端的申请入口、费用和签名前的检查步骤。
 
 以下改动已合入源码，尚未包含在 0.5.17 的下载包中。
 
@@ -33,6 +35,7 @@ AEOMS 是一款浏览器扩展，用于处理 WE-Time 考勤异常、请假、�
 | [ZIP 备用安装（两个系统通用）](#zip-备用安装) | [LarkGaiaAttendnceException.zip][extension-zip] | 可手动更新，按需另装助手 |
 
 [windows-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.17/AEOMS-Setup.exe
+[history-patch]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.17/AEOMS-0.5.17-history-fix.zip
 [mac-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.17/AEOMS-Setup-macOS-0.5.17-r2.pkg
 [extension-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.17/LarkGaiaAttendnceException.zip
 [updater-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/latest/download/AEOMS-local-updater.zip
@@ -79,6 +82,30 @@ shasum -a 256 ~/Downloads/LarkGaiaAttendnceException.zip
 ![Windows 安装示意图。左侧是 SmartScreen 的更多信息和仍要运行，右侧是安装向导末页的复制路径和两个浏览器入口](docs/images/install-windows.png)
 
 已经关掉安装向导？使用默认位置时，按 `Win + R`，输入 `%LOCALAPPDATA%\AEOMS\Extension` 并按回车。自选位置时，打开安装目录下的 `Extension` 文件夹。能看到 `manifest.json` 就可以直接加载，桌面快捷方式在首次加载后生效。
+
+#### Windows 审批记录补丁
+
+适用于已安装 AEOMS 0.5.17 的用户。如果「我的审核 → 已处理」出现「无法读取本月审批记录，请稍后刷新」，请按以下步骤更新。补丁修复了请假单缺少详细说明时的读取错误，并让本月记录分批显示。安装后版本号仍是 0.5.17，点击版本号不会自动安装这个补丁。
+
+1. [下载 AEOMS-0.5.17-history-fix.zip][history-patch]。在下载文件夹的地址栏输入 `powershell` 并按回车，运行下方命令。结果应为 `True`，否则请停止安装。
+
+   ```powershell
+   (Get-FileHash -Algorithm SHA256 -LiteralPath ".\AEOMS-0.5.17-history-fix.zip").Hash -eq "3cba67ea9844b92708fc19558ea1dbaff20012c6c9c72f78576e5055b720bb83"
+   ```
+
+2. 关闭 AEOMS 工作台。按 `Win + R`，输入 `%LOCALAPPDATA%\AEOMS\Extension`，按回车。自选安装位置时，打开所选目录下的 `Extension`。如果用 ZIP 安装，打开浏览器实际加载的文件夹。确认能直接看到 `manifest.json` 和下表中的三个文件。
+3. 将这三个原文件复制到扩展目录以外的空文件夹备份。右键点击补丁 ZIP，选择「全部解压缩」。把解压出的三个文件复制到第 2 步的目录，选择「替换目标中的文件」。不要把补丁目录作为新扩展加载。
+
+   | 需要一起替换的文件 | 用途 |
+   | --- | --- |
+   | `approval-panel.mjs` | 显示审批列表和加载进度 |
+   | `approval-read-api.mjs` | 读取本月记录和单据详情 |
+   | `approval-read-transport.mjs` | 请求后续分页 |
+
+4. 在 Edge 地址栏输入 `edge://extensions`，或在 Chrome 输入 `chrome://extensions`，找到 AEOMS，点「重新加载」或圆形箭头。两个浏览器共用一个文件夹时，只替换一次文件，在两个浏览器里分别重新加载。
+5. 打开「我的审核 → 已处理」，等后台加载完成，再点「刷新已处理」。确认能看到本月记录或本月无记录的提示。
+
+如果需要恢复原版，关闭工作台，用备份的三个文件覆盖补丁，再按第 4 步重新加载。重装同版本 EXE 前也请先恢复原文件，否则安装器会提示同版本目录内容不同。
 
 #### macOS 安装
 

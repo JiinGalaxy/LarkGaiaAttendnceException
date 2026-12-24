@@ -2,13 +2,25 @@
 
 **当前进度**　签名工具已接入。本地测试使用模拟证书信息和模拟服务回执。Windows 正式签名、Apple 发行签名和公证均需在证书到位后实测。现有下载文件不会因此获得签名。
 
-先将[签名申请模板](signing-request.md)复制到内部工单，确认公司批准的发行主体、签名机和分发范围。以下命令都在项目根目录执行。只在受控签名机上使用正式身份。
+以个人名义发行时，先核实能否用本人姓名分发这款工具。以公司名义发行时，把[签名申请模板](signing-request.md)复制到内部工单，确认发行主体、签名机和分发范围。证件、申请回执和签名凭据请留在受控环境中，勿上传到仓库。
+
+## 个人开发者申请
+
+**macOS**　在中国大陆，个人可以用 [Apple Developer App](https://developer.apple.com/cn/help/account/membership/enrolling-in-the-app/) 完成身份验证和注册。[Apple Developer Program](https://developer.apple.com/cn/programs/enroll/) 年费为 99 美元，实际支付以当地结算页为准。会员生效后，在签名 Mac 上按下文第 1 节申请 Developer ID Application 和 Developer ID Installer。打包时，两张证书都要有对应的私钥，且属于同一个团队。只有 Apple Development 时，请先完成这两项申请。
+
+**Windows**　以 SSL.com 为例，[个人代码签名证书（IV）](https://www.ssl.com/products/software-integrity/code-signing/iv/)一年期标价 129 美元。签名密钥还需要合规的硬件或云端托管。按 [eSigner 个人代码签名价目表](https://www.ssl.com/guide/esigner-pricing/)的最低年付档计算，托管费 180 美元，每年含 240 次签名。两项合计 309 美元，税费、优惠及可购买地区以服务商确认为准。
+
+付款前，先向服务商确认申请人所在地区和证件能否通过[个人身份核验](https://www.ssl.com/how-to/validation-process-for-document-signing-code-signing-and-ev-code-signing-certificates/)，以及所选套餐能否通过 [eSigner CKA](https://www.ssl.com/how-to/getting-started-with-your-code-signing-certificate-installation-configuration-and-your-first-signing-operation/) 在 Windows 当前用户的证书库中调用 SignTool。拿到证书后，用第 1 节命令检查，再用测试文件验证签名、时间戳和验签。
+
+个人开发者也可以核对 [Microsoft Artifact Signing 的地区条件](https://learn.microsoft.com/en-us/azure/artifact-signing/quickstart)。其个人公开信任服务目前仅向美国和加拿大的开发者开放。[SignPath Foundation 的免费方案](https://signpath.org/terms)需满足开源许可和项目审核条件，仅公开仓库无法获得资格。
+
+签名验证的是安装包发布者和文件完整性。Edge 和 Chrome 是否能自动安装扩展，还取决于浏览器的分发渠道和管理策略。
 
 ## 1. 申请与准备
 
 **Windows**　请 IT 确认组织代码签名证书能通过 Windows 当前用户的 `My` 证书存储区调用私钥，按服务商要求安装硬件令牌或云签名客户端。脚本按证书指纹选定签名身份。若公司只提供专用云签名 API，需要先接入对应的签名工具。参考[密钥托管选项示例](https://docs.digicert.com/zf/certcentral/order-and-manage-certificates/purchase-and-manage-certificate-subscriptions/add-a-code-signing-certificate-subscription.html)。
 
-**macOS**　请组织的 Account Holder 在[开发者后台](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/)申请 Developer ID Application 和 Developer ID Installer。在签名 Mac 上打开「钥匙串访问」的「证书助理」，选择「从证书颁发机构请求证书」，填写获批的邮箱和名称，存到磁盘。按[Apple 的 CSR 步骤](https://developer.apple.com/help/account/certificates/create-a-certificate-signing-request/)分别创建请求并提交，将签发的证书导回生成请求的钥匙串。私钥留在签名机。
+**macOS**　请个人或组织账号的 Account Holder 在[开发者后台](https://developer.apple.com/help/account/certificates/create-developer-id-certificates/)申请 Developer ID Application 和 Developer ID Installer。在签名 Mac 上打开「钥匙串访问」的「证书助理」，选择「从证书颁发机构请求证书」，填写申请邮箱和名称，存到磁盘。按[Apple 的 CSR 步骤](https://developer.apple.com/help/account/certificates/create-a-certificate-signing-request/)分别创建请求并提交，将签发的证书导回生成请求的钥匙串。私钥留在签名机。
 
 在 Mac 上核对同一团队的两种有效身份，按提示把公证凭据存入钥匙串。`AEOMS-notary` 是本机配置名。公证会把安装包发送给 Apple，请先取得公司授权。
 
