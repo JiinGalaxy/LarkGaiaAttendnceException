@@ -155,6 +155,19 @@ class LocalUpdaterTest(unittest.TestCase):
         self.assertIn(r'"C:\Users\测试%%开发!\python.exe"', launcher)
         self.assertIn('"%~dp0aeoms_local_update.py" serve "%~1"', launcher)
 
+    def test_windows_helper_touches_only_selected_browser_keys(self):
+        for name, suffix in [('Edge', r'Microsoft\Edge'), ('Chrome', r'Google\Chrome')]:
+            winreg = MagicMock()
+            with self.subTest(browser=name), patch.dict(sys.modules, {'winreg': winreg}):
+                register_windows_host('host.json', (name,))
+                winreg.CreateKeyEx.assert_called_once_with(
+                    winreg.HKEY_CURRENT_USER, rf'SOFTWARE\{suffix}\NativeMessagingHosts\{HOST_NAME}',
+                    0, winreg.KEY_SET_VALUE)
+                for invalid in ((), ('Edge', 'Other')):
+                    with self.assertRaises(ValueError):
+                        register_windows_host('host.json', invalid)
+                self.assertEqual(winreg.SetValueEx.call_count, 1)
+
     def test_windows_install_rolls_back_if_the_second_move_is_blocked(self):
         stage = self.parent / f'.aeoms-update-{self.extension_id}-fixture'
         create_extension(stage, '0.5.8')

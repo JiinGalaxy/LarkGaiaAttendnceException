@@ -5,10 +5,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
-from aeoms_setup import choose_target, finish_mac_install, mac_shortcut, setup
+from aeoms_setup import (CRX_ID, choose_target, finish_mac_install, mac_shortcut, setup,
+                         setup_windows, windows_browser_mode)
 from aeoms_local_update import UpdateError, path_id
+from package_release import UPDATE_URL
 from test_local_update import create_extension
 
 
@@ -141,3 +143,66 @@ precondition(Browser.chrome.dashboard(in: root.appendingPathComponent("invalid")
             self.assertEqual((previous / 'dashboard.mjs').read_text(), '0.5.15')
             host.assert_called_once_with(target, path_id(target), 'stable', home=None)
             self.assertEqual(setup(self.root, self.crx, '0.5.16', selected_root=True), target)
+
+    def test_windows_selection_and_mixed_deployment(self):
+        bundle = self.root / 'Setup' / '0.5.17'
+        bundle.mkdir(parents=True)
+        target = self.root / 'Extension'
+        for modes in ({'Edge': 'local'}, {'Chrome': 'local'}, {'Edge': 'local', 'Chrome': 'local'},
+                      {'Edge': 'managed', 'Chrome': 'local'}, {'Chrome': 'managed', 'Edge': 'local'},
+                      {'Edge': 'managed', 'Chrome': 'managed'}):
+            with self.subTest(modes=modes), patch('aeoms_setup.windows_browser_mode', side_effect=modes.get), \
+                    patch('aeoms_setup.setup', return_value=target) as install:
+                setup_windows(self.root, bundle, '0.5.17', list(modes))
+                fields = (bundle / 'binding.ini').read_text(encoding='utf-16').splitlines()
+                self.assertEqual(fields[0], '[AEOMS]')
+                actual = dict(line.split('=', 1) for line in fields[1:])
+                local = tuple(browser for browser, mode in modes.items() if mode == 'local')
+                expected = {}
+                if local:
+                    install.assert_called_once()
+                    self.assertEqual(install.call_args.kwargs['windows_browsers'], local)
+                    self.assertTrue(install.call_args.kwargs['selected_root'])
+                    expected['Path'] = str(target)
+                else:
+                    install.assert_not_called()
+                for name, mode in modes.items():
+                    expected[name + 'Mode'] = mode
+                    expected[name + 'ID'] = CRX_ID if mode == 'managed' else path_id(target)
+                self.assertEqual(actual, expected)
+
+    def test_windows_invalid_selection_does_not_install(self):
+        with patch('aeoms_setup.setup') as install:
+            for browsers in ([], ['Unknown'], ['Edge', 'Other']):
+                with self.assertRaises(UpdateError):
+                    setup_windows(self.root, self.root, '0.5.17', browsers)
+            install.assert_not_called()
+        self.assertFalse(self.root.exists())
+
+    def test_windows_it_template_matches_release_and_is_read_only(self):
+        project = Path(__file__).resolve().parents[1]
+        policy = (project / 'docs/windows-extension-settings.json').read_text(encoding='utf-8')
+        self.assertEqual(json.loads(policy), {CRX_ID: {'installation_mode': 'normal_installed',
+                                                       'update_url': UPDATE_URL}})
+        self.assertIn(f'appid="{CRX_ID}"', (project / 'releases/update.xml').read_text())
+        for browser, vendor in [('Edge', r'Microsoft\Edge'), ('Chrome', r'Google\Chrome')]:
+            registry = MagicMock()
+            with self.subTest(browser=browser), patch.dict(sys.modules, {'winreg': registry}):
+                registry.QueryValueEx.side_effect = [FileNotFoundError(), (policy, 1)]
+                self.assertEqual(windows_browser_mode(browser), 'managed')
+                registry.OpenKey.assert_called_with(registry.HKEY_CURRENT_USER, rf'SOFTWARE\Policies\{vendor}')
+                registry.OpenKey.side_effect = FileNotFoundError()
+                self.assertEqual(windows_browser_mode(browser), 'local')
+                registry.SetValueEx.assert_not_called()
+                registry.CreateKeyEx.assert_not_called()
+
+    def test_windows_blocked_or_invalid_policy_does_not_fall_back_to_local(self):
+        registry = MagicMock()
+        with patch.dict(sys.modules, {'winreg': registry}), patch('aeoms_setup.setup') as install:
+            for value in ('[', '[]', '{"*":{"installation_mode":"blocked"}}',
+                          json.dumps({CRX_ID: {'installation_mode': 'removed'}}),
+                          json.dumps({CRX_ID: {'installation_mode': 'normal_installed', 'update_url': 'other'}})):
+                registry.QueryValueEx.return_value = (value, 1)
+                with self.assertRaises(UpdateError):
+                    setup_windows(self.root, self.root, '0.5.17', ['Edge'])
+            install.assert_not_called()

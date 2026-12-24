@@ -7,10 +7,13 @@ import subprocess
 import sys
 import tempfile
 
-from aeoms_local_update import (UpdateError, host_lock, install_host, installed_version,
-                                install_update, path_id, version_key)
-from aeoms_update_package import write_verified_release
-from package_release import PROJECT
+from aeoms_local_update import (HEX_TO_ID, WINDOWS_BROWSERS, UpdateError, host_lock, install_host,
+                                installed_version, install_update, path_id, version_key)
+from aeoms_update_package import PUBLISHER_KEY_SHA256, write_verified_release
+from package_release import PROJECT, UPDATE_URL
+
+
+CRX_ID = PUBLISHER_KEY_SHA256[:32].translate(HEX_TO_ID)
 
 
 def choose_target(root):
@@ -33,7 +36,7 @@ def choose_target(root):
     return next(iter(targets), root / 'Extension')
 
 
-def setup(root, package, version, *, home=None, selected_root=False):
+def setup(root, package, version, *, home=None, selected_root=False, windows_browsers=None):
     version_key(version)
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     with host_lock(root):
@@ -60,8 +63,55 @@ def setup(root, package, version, *, home=None, selected_root=False):
                 stage.mkdir()
                 write_verified_release(artifact, version, stage)
                 stage.rename(target)
-        install_host(target, path_id(target), 'stable', home=home)
+        options = {} if windows_browsers is None else {'windows_browsers': windows_browsers}
+        install_host(target, path_id(target), 'stable', home=home, **options)
         return target
+
+
+def windows_browser_mode(browser):
+    """Recognize the IT deployment of our signed CRX. Never write browser policies."""
+    import winreg
+    key = rf'SOFTWARE\Policies\{WINDOWS_BROWSERS[browser]}'
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        try:
+            with winreg.OpenKey(hive, key) as policy:
+                value, _ = winreg.QueryValueEx(policy, 'ExtensionSettings')
+        except FileNotFoundError:
+            continue
+        except OSError as error:
+            raise UpdateError('POLICY', f'无法核对 {browser} 的扩展策略，请联系 IT。') from error
+        try:
+            settings = json.loads(value)
+            entry = settings.get(CRX_ID, settings.get('*', {}))
+            mode = entry.get('installation_mode')
+        except (AttributeError, TypeError, ValueError):
+            raise UpdateError('POLICY', f'{browser} 的扩展策略无法读取，请联系 IT。') from None
+        if mode in ('blocked', 'removed'):
+            raise UpdateError('POLICY', f'{browser} 的扩展策略限制了安装，请联系 IT。')
+        if mode in ('normal_installed', 'force_installed'):
+            if CRX_ID not in settings or entry.get('update_url') != UPDATE_URL:
+                raise UpdateError('POLICY', f'{browser} 的 AEOMS 分发地址需要 IT 核对。')
+            return 'managed'
+        # A machine-level ExtensionSettings value normally takes precedence.
+        break
+    return 'local'
+
+
+def setup_windows(root, bundle, version, browsers):
+    """Keep the unpacked directory and native helper separate from policy installations."""
+    if not browsers or not set(browsers).issubset(WINDOWS_BROWSERS):
+        raise UpdateError('BROWSER', '请至少选择一个浏览器。')
+    modes = {name: windows_browser_mode(name) for name in browsers}
+    local = tuple(name for name, mode in modes.items() if mode == 'local')
+    binding = ['[AEOMS]']
+    ids = {'managed': CRX_ID}
+    if local:
+        target = setup(root, bundle / (PROJECT + '.crx'), version, selected_root=True, windows_browsers=local)
+        ids['local'] = path_id(target)
+        binding.append(f'Path={target}')
+    for name, mode in modes.items():
+        binding.extend([f'{name}Mode={mode}', f'{name}ID={ids[mode]}'])
+    (bundle / 'binding.ini').write_text('\n'.join(binding) + '\n', encoding='utf-16')
 
 
 def legacy_shortcut(app, extension_id):
@@ -129,10 +179,10 @@ def main():
     if root.is_symlink() or root.resolve() != root:
         raise UpdateError('INVALID_TARGET', '请检查 AEOMS 安装目录。')
     version = json.loads((bundle / 'version.json').read_bytes())['version']
-    target = setup(root, bundle / (PROJECT + '.crx'), version, selected_root=windows)
     if windows:
-        (bundle / 'binding.ini').write_text(f'[AEOMS]\nID={path_id(target)}\nPath={target}\n', encoding='utf-16')
+        setup_windows(root, bundle, version, sys.argv[1:])
     else:
+        target = setup(root, bundle / (PROJECT + '.crx'), version)
         finish_mac_install(target, bundle / 'AEOMS.app')
 
 

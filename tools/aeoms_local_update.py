@@ -30,10 +30,7 @@ from package_release import ASSET_EXTENSIONS, PROJECT, REPOSITORY, RUNTIME_EXTEN
 HOST_NAME = 'com.aeoms.local_update'
 EXTENSION_NAME = 'AEOMS 飞书盖亚考勤异常处理工具'
 CHANNELS = {'stable': '', 'beta': ' Beta', 'dev': ' Dev', 'canary': ' Canary'}
-WINDOWS_REGISTRY_KEYS = (
-    r'SOFTWARE\Microsoft\Edge\NativeMessagingHosts\com.aeoms.local_update',
-    r'SOFTWARE\Google\Chrome\NativeMessagingHosts\com.aeoms.local_update',
-)
+WINDOWS_BROWSERS = {'Edge': r'Microsoft\Edge', 'Chrome': r'Google\Chrome'}
 EXTENSION_ID = re.compile(r'[a-p]{32}')
 HEX_TO_ID = str.maketrans('0123456789abcdef', 'abcdefghijklmnop')
 MAX_MESSAGE_BYTES = 4096
@@ -352,14 +349,17 @@ def windows_launcher(program):
             f'@"{command}" -B -E -s "%~dp0aeoms_local_update.py" serve "%~1"\r\n')
 
 
-def register_windows_host(registration):
+def register_windows_host(registration, browsers=tuple(WINDOWS_BROWSERS)):
     import winreg
-    for name in WINDOWS_REGISTRY_KEYS:
+    if not browsers or not set(browsers).issubset(WINDOWS_BROWSERS):
+        raise ValueError('请选择 Edge 或 Chrome。')
+    for browser in dict.fromkeys(browsers):
+        name = rf'SOFTWARE\{WINDOWS_BROWSERS[browser]}\NativeMessagingHosts\{HOST_NAME}'
         with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, name, 0, winreg.KEY_SET_VALUE) as key:
             winreg.SetValueEx(key, '', 0, winreg.REG_SZ, str(registration))
 
 
-def install_host(directory, extension_id, channel, *, home=None):
+def install_host(directory, extension_id, channel, *, home=None, windows_browsers=tuple(WINDOWS_BROWSERS)):
     if sys.platform not in {'darwin', 'win32'}:
         raise UpdateError('UNSUPPORTED', '本机更新助手支持 Windows 和 macOS 上的 Edge 与 Chrome。')
     if sys.version_info < (3, 9):
@@ -420,7 +420,7 @@ def install_host(directory, extension_id, channel, *, home=None):
         for path in registrations:
             write_config(path, manifest)
         if sys.platform == 'win32':
-            register_windows_host(registrations[0])
+            register_windows_host(registrations[0], windows_browsers)
     return registrations[0]
 
 
