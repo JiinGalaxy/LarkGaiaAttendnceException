@@ -1,11 +1,11 @@
 <installer-gui-script minSpecVersion="2">
-  <title>AEOMS 考勤助手 @VERSION@</title>
+  <title>AEOMS @TITLE@ @VERSION@</title>
   <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
   <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
   <conclusion file="finish.html" mime-type="text/html"/>
   <choices-outline><line choice="aeoms"/></choices-outline>
   <choice id="aeoms" title="AEOMS 扩展与一键更新助手" visible="false">
-    <pkg-ref id="com.aeoms.setup"/>
+    <pkg-ref id="@IDENTIFIER@"/>
   </choice>
-  <pkg-ref id="com.aeoms.setup" version="@VERSION@" auth="none">AEOMS.pkg</pkg-ref>
+  <pkg-ref id="@IDENTIFIER@" version="@VERSION@" auth="none">AEOMS.pkg</pkg-ref>
 </installer-gui-script>

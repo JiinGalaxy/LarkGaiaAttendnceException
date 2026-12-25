@@ -239,6 +239,28 @@
     </section>
   </main>
   <footer class="workbench-footer"><span class="developer-credit">开发者 yinjinalu</span></footer>
+  <dialog id="mac-migration" aria-labelledby="migration-title" aria-describedby="migration-reason">
+    <form method="dialog">
+      <h2 id="migration-title">迁移到个人「应用程序」</h2>
+      <p id="migration-reason"></p>
+      <code>~/Applications/AEOMS/Extension</code>
+      <div class="dialog-actions">
+        <button id="migration-details" type="button" class="button secondary">查看加载位置</button>
+        <button id="migration-current" value="current" class="button secondary">已在此目录，继续更新</button>
+      </div>
+      <ol>
+        <li id="migration-run">打开下载的 AEOMS-Migrate.pkg，按提示完成迁移。旧文件会保留。</li>
+        <li>在扩展管理页停用旧版，加载访达选中的 <b>Extension</b> 文件夹。Edge 和 Chrome 各操作一次。</li>
+        <li>打开新版工作台，核对设置和飞书认证。确认可用后再清理「下载」。</li>
+      </ol>
+      <p class="muted">工具尚未签名和公证。未安装过 Mac 一体化版本或运行环境缺失时，请用<a id="migration-setup">完整安装包</a>。</p>
+      <p id="migration-result" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button id="migration-cancel" value="later" class="button secondary">稍后处理</button>
+        <button id="migration-start" type="button" class="button primary">下载迁移工具</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="estimate-dialog" aria-labelledby="estimate-title" aria-describedby="estimate-disclaimer">
     <h2 id="estimate-title">调休时长估算</h2>
     <p id="estimate-period" class="muted"></p>

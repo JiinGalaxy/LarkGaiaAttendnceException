@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="394" viewBox="0 0 1120 394" role="img" aria-labelledby="title desc">
+  <title id="title">Mac 旧版迁移操作示意</title>
+  <desc id="desc">点工作台版本号。旧助手需核对加载位置。正确路径继续更新，其他位置运行迁移工具，在浏览器里重新加载 Extension。</desc>
+  <style>
+    text {font:18px "PingFang SC","Microsoft YaHei",sans-serif;fill:#263c55}
+    .title {font-size:23px;font-weight:600;fill:#142942}
+    .small {font-size:16px;fill:#415975}
+    .white {font-size:17px;font-weight:600;fill:white}
+    .mono {font:17px Menlo,monospace;fill:#205594}
+    .ok {font-weight:600;fill:#12654f}
+    .number {font:600 16px Arial;fill:white;text-anchor:middle}
+  </style>
+  <rect width="1120" height="394" rx="16" fill="#eff4fa"/>
+  <rect x="20" y="20" width="530" height="354" rx="13" fill="white"/>
+  <circle cx="57" cy="61" r="17" fill="#1261c4"/><text class="number" x="57" y="67">1</text>
+  <text class="title" x="87" y="69">点击版本号，核对加载位置</text>
+  <rect x="44" y="95" width="482" height="63" rx="9" fill="#101e31"/>
+  <text class="white" x="67" y="133">AEOMS</text>
+  <rect x="149" y="108" width="101" height="37" rx="7" fill="#113456" stroke="#8bddff" stroke-width="2"/>
+  <text class="mono" x="163" y="133" style="fill:#bcf5ff">v0.5.21</text>
+  <text class="white" x="305" y="133">异常处理　　 我的审核</text>
+  <text x="44" y="198">旧助手无法判断位置时，点「查看加载位置」。</text>
+  <text class="small" x="44" y="229">在扩展详情中核对个人文件夹下的路径</text>
+  <rect x="44" y="245" width="482" height="46" rx="7" fill="#eaf3ff"/>
+  <text class="mono" x="59" y="275">~/Applications/AEOMS/Extension</text>
+  <text class="small" x="44" y="335">～ 代表个人文件夹。请确认 Extension 是实体目录。</text>
+  <rect x="570" y="20" width="530" height="354" rx="13" fill="white"/>
+  <circle cx="607" cy="61" r="17" fill="#1261c4"/><text class="number" x="607" y="67">2</text>
+  <text class="title" x="637" y="69">按加载位置选择</text>
+  <rect x="594" y="95" width="482" height="74" rx="9" fill="#e7f6ef"/>
+  <text class="ok" x="610" y="125">已在新目录</text>
+  <text x="610" y="151" class="small">直接更新。若弹出核对提示，点「已在此目录，继续更新」。</text>
+  <rect x="594" y="182" width="482" height="165" rx="9" fill="#eef4fd"/>
+  <text x="610" y="217" style="fill:#205594;font-weight:600">仍在下载或其他旧目录</text>
+  <rect x="909" y="194" width="150" height="35" rx="7" fill="#1261c4"/>
+  <text class="white" x="933" y="217">下载迁移工具</text>
+  <text x="610" y="258">双击 AEOMS-Migrate.pkg，按提示完成迁移。</text>
+  <text x="610" y="289">停用旧版，在浏览器中加载新的 Extension。</text>
+  <text x="610" y="322" class="small">Edge 和 Chrome 各操作一次，确认可用后再清理旧文件。</text>
+</svg>

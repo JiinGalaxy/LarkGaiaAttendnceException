@@ -1296,7 +1296,7 @@ table.approval-table tbody tr.approval-holiday-row > td:first-child { box-shadow
   border-color: #904355;
 }
 
-#estimate-dialog, #action-dialog, #approval-dialog, #leave-history-dialog, #transfer-settings-dialog, #calendar-batch-dialog {
+#mac-migration, #estimate-dialog, #action-dialog, #approval-dialog, #leave-history-dialog, #transfer-settings-dialog, #calendar-batch-dialog {
   width: min(440px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
   padding: 22px;
@@ -1307,6 +1307,20 @@ table.approval-table tbody tr.approval-holiday-row > td:first-child { box-shadow
   background: var(--solid-panel);
   box-shadow: inset 0 1px #e9f4ff17, 0 0 0 3px #080d15af, 0 16px 50px #030711aa;
 }
+#mac-migration { width: min(510px, calc(100vw - 32px)); }
+#mac-migration form { display: grid; gap: 14px; line-height: 1.65; }
+#mac-migration code {
+  padding: 10px 12px;
+  color: var(--accent);
+  background: var(--input);
+  font: 500 14px/1.5 var(--mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+#mac-migration ol { margin: 0; padding-left: 22px; }
+#mac-migration li + li { margin-top: 6px; }
+#mac-migration a, #migration-result { color: var(--accent); }
+#mac-migration .muted { font-size: 13px; }
 #estimate-dialog p { margin: 12px 0; line-height: 1.6; }
 #estimate-values { margin-block: 16px; }
 #estimate-values div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; }

@@ -1,6 +1,6 @@
 # AEOMS 安装包签名与发布验收
 
-**0.5.20 的签名状态**　扩展 CRX 沿用原有签名。Windows EXE 和 macOS PKG 均未做发行签名，PKG 未经 Apple 公证。未签名发行包用 `--unsigned-release` 单独构建，操作见[维护者发布](../README.md#维护者发布)。`--unsigned-test` 生成的文件仅供本地测试。
+**0.5.21 的签名状态**　扩展 CRX 沿用原有签名。Windows EXE 和 macOS PKG 均未做发行签名，PKG 未经 Apple 公证。未签名发行包用 `--unsigned-release` 单独构建，操作见[维护者发布](../README.md#维护者发布)。`--unsigned-test` 生成的文件仅供本地测试。
 
 以下流程供将来申请证书后使用。目前签名流程仅用模拟证书信息和模拟服务回执做过测试。
 
@@ -52,7 +52,7 @@ Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert |
 python3 tools/build_installers.py --mac-team YOURTEAMID --notary-profile AEOMS-notary
 ```
 
-脚本先签两套 Python 运行环境中的动态库、解释器和通用版 `AEOMS.app`，启用强化运行时和安全时间戳，再用 Installer 身份签 `AEOMS-Setup.pkg`。Apple 公证返回 `Accepted` 后，脚本附加并验证公证票据，调用 Gatekeeper 检查安装包。任一步失败都不会生成本次待签目录。可查阅 [Apple 公证说明](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)。
+脚本先签两套 Python 运行环境中的动态库、解释器和通用版 `AEOMS.app`，启用强化运行时和安全时间戳，再用 Installer 身份分别签 `AEOMS-Migrate.pkg` 和 `AEOMS-Setup.pkg`。Apple 公证返回 `Accepted` 后，脚本附加并验证公证票据，调用 Gatekeeper 检查安装包。任一步失败都不会生成本次待签目录。可查阅 [Apple 公证说明](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)。
 
 若 Apple 退回安装包，用提交 ID 在签名机查看原因。先修正报错，再重新构建。
 
@@ -87,6 +87,9 @@ Get-AuthenticodeSignature .\dist\for-signing\AEOMS-Setup.exe |
 
 ```sh
 shasum -a 256 -c SHA256SUMS.txt
+pkgutil --check-signature AEOMS-Migrate.pkg
+xcrun stapler validate AEOMS-Migrate.pkg
+spctl --assess --type install --verbose=2 AEOMS-Migrate.pkg
 pkgutil --check-signature AEOMS-Setup.pkg
 xcrun stapler validate AEOMS-Setup.pkg
 spctl --assess --type install --verbose=2 AEOMS-Setup.pkg

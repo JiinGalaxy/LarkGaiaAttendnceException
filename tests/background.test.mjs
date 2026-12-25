@@ -23,3 +23,41 @@ test('toolbar always opens the workbench and passes a trusted WE-Time source onl
     delete globalThis.chrome;
   }
 });
+
+test('only restores a missing Mac workbench for the exact local upgrade receipt', async () => {
+  const opened = [];
+  let onInstalled, os = 'mac', version = '0.5.21', contexts = [], managed = false;
+  globalThis.chrome = {
+    action: { onClicked: { addListener() {} } },
+    runtime: {
+      onInstalled: { addListener(handler) { onInstalled = handler; } },
+      getManifest: () => ({ version: '0.5.21', update_url: managed ? 'managed' : undefined }),
+      getPlatformInfo: async () => ({ os }), getContexts: async () => contexts,
+      getURL: path => 'extension-test/' + path,
+    },
+    storage: { local: { get: async () => ({ 'aeoms-local-update-receipt': version }) } },
+    tabs: { create: async options => { opened.push(options); } },
+  };
+  try {
+    await import('../background.mjs?migration');
+    const update = () => onInstalled({ reason: 'update' });
+    await onInstalled({ reason: 'install' });
+    contexts = [{ documentUrl: 'extension-test/dashboard.html?source=10' }];
+    await update();
+    contexts = [];
+    version = '0.5.19';
+    await update();
+    version = '0.5.21';
+    os = 'win';
+    await update();
+    os = 'mac';
+    managed = true;
+    await update();
+    managed = false;
+    assert.deepEqual(opened, []);
+    await update();
+    assert.deepEqual(opened, [{ url: 'extension-test/dashboard.html' }]);
+  } finally {
+    delete globalThis.chrome;
+  }
+});

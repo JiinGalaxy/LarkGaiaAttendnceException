@@ -10,16 +10,12 @@ import sys
 import tempfile
 
 from aeoms_local_update import (HEX_TO_ID, WINDOWS_BROWSERS, UpdateError, host_lock, install_host,
-                                installed_version, install_update, matches_release, path_id, version_key)
+                                installed_version, install_update, mac_app_folder, matches_release, path_id, version_key)
 from aeoms_update_package import PUBLISHER_KEY_SHA256, write_verified_release
 from package_release import PROJECT, UPDATE_URL
 
 
 CRX_ID = PUBLISHER_KEY_SHA256[:32].translate(HEX_TO_ID)
-
-
-def mac_app_folder(home):
-    return (home or Path.home()).resolve() / 'Applications/AEOMS'
 
 
 def check_mac_link(root, entry):

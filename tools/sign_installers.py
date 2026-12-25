@@ -11,7 +11,7 @@ import tempfile
 from package_release import PROJECT
 
 
-ASSETS = ('AEOMS-Setup.exe', 'AEOMS-Setup.pkg', 'AEOMS-local-updater.zip',
+ASSETS = ('AEOMS-Setup.exe', 'AEOMS-Setup.pkg', 'AEOMS-Migrate.pkg', 'AEOMS-local-updater.zip',
           PROJECT + '.crx', PROJECT + '.zip')
 
 

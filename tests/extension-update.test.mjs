@@ -7,7 +7,7 @@ const nativeFeed = 'https://raw.githubusercontent.com/JiinGalaxy/LarkGaiaAttendn
 const nextZip = 'https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.3/LarkGaiaAttendnceException.zip';
 
 function mountBadge(t, { installed = '0.5.2', published = '0.5.3', updateUrl, runtimeOptions = {},
-  reloadWhenIdle, request, permissions, storage,
+  reloadWhenIdle, request, permissions, storage, guide, idle,
 } = {}) {
   assert.equal(typeof updateModule.mountExtensionUpdate, 'function');
   const button = {
@@ -31,11 +31,106 @@ function mountBadge(t, { installed = '0.5.2', published = '0.5.3', updateUrl, ru
     request: request ?? (async () => ({ ok: true, json: async () => ({ version: published }) })),
     tabs: { async create({ url }) { tabsOpened.push(url); } },
     reloadWhenIdle,
+    guide, idle,
     permissions,
     storage,
   });
   return { button, status, tabsOpened };
 }
+
+async function macBadge(t, { location = 'applications', choose = 'later', receipt = false,
+  published = '0.5.22', idle, updateUrl, storageFailure, hostError } = {}) {
+  const events = [];
+  const values = receipt ? { 'aeoms-local-update-receipt': '0.5.21' } : {};
+  const ui = mountBadge(t, {
+    installed: '0.5.21', published, updateUrl, idle,
+    runtimeOptions: {
+      id: 'a'.repeat(32), getPlatformInfo: async () => ({ os: 'mac' }),
+      async sendNativeMessage(_host, message) {
+        events.push(message.operation);
+        if (hostError) throw Error('No host');
+        if (message.operation === 'install') return { ok: true, version: message.version };
+        assert.deepEqual(message, { operation: 'macLocation' });
+        if (location === 'unknown') return { ok: false, code: 'INVALID_REQUEST' };
+        return { ok: true, location, version: '0.5.21' };
+      },
+    },
+    permissions: { request: async () => true, contains: async () => true },
+    storage: {
+      get: async () => ({ ...values }),
+      set: async item => { if (storageFailure) throw Error('unavailable'); Object.assign(values, item); },
+      remove: async name => { delete values[name]; },
+    },
+    async guide({ location: found, release }) {
+      events.push([found, release]);
+      return choose;
+    },
+    async reloadWhenIdle(version, prepare) {
+      if (!await prepare()) return false;
+      events.push('reload ' + version);
+      return true;
+    },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  return { ...ui, events, values };
+}
+
+const macBase = 'https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v';
+test('Mac already in Applications follows the normal signed update path without a guide', async t => {
+  const { button, events } = await macBadge(t);
+  await button.click();
+  assert.deepEqual(events, ['macLocation', 'install', 'reload 0.5.22']);
+});
+
+test('Mac legacy detection starts migration even if current and does not update the old copy', async t => {
+  const { button, events, tabsOpened } = await macBadge(t, { location: 'legacy', published: '0.5.21' });
+  assert.deepEqual(events, []);
+  await button.click();
+  assert.deepEqual(events, ['macLocation', ['legacy', macBase + '0.5.21']]);
+  assert.equal(button.disabled, false);
+  assert.deepEqual(tabsOpened, []);
+});
+
+test('Mac receives the previous helper upgrade receipt and resumes the location check only once', async t => {
+  const { events, values } = await macBadge(t, { location: 'unknown', receipt: true });
+  assert.deepEqual(events, ['macLocation', ['unknown', macBase + '0.5.21']]);
+  assert.deepEqual(values, {});
+});
+
+test('Mac compatibility choice is remembered per ID and a later click can still update', async t => {
+  const { button, events, values } = await macBadge(t, { location: 'unknown', receipt: true, choose: 'current' });
+  assert.equal(values['aeoms-mac-applications-id'], 'a'.repeat(32));
+  await button.click();
+  assert.deepEqual(events, ['macLocation', ['unknown', macBase + '0.5.21'], 'macLocation', 'install', 'reload 0.5.22']);
+});
+
+test('Mac migration deferral is retryable and cannot be mistaken for an installation', async t => {
+  const { button, events, values } = await macBadge(t, { location: 'unknown' });
+  await button.click();
+  await button.click();
+  assert.deepEqual(events, Array(2).fill(['macLocation', ['unknown', macBase + '0.5.22']]).flat());
+  assert.deepEqual(values, {});
+});
+
+test('Mac cannot switch or open the guide while another form is active', async t => {
+  const { button, events, status } = await macBadge(t, { location: 'legacy', idle: () => false });
+  await button.click();
+  assert.deepEqual(events, ['macLocation']);
+  assert.match(status.textContent, /操作完成/);
+});
+
+test('Mac missing host gives an explicit repair link without a migration download', async t => {
+  const { button, events, status } = await macBadge(t, { hostError: true });
+  await button.click();
+  assert.deepEqual(events, ['macLocation']);
+  assert.equal(status.link.href, macBase + '0.5.22/AEOMS-Setup.pkg');
+});
+
+test('Mac managed CRX is excluded from local migration', async t => {
+  const { button, events } = await macBadge(t, { updateUrl: nativeFeed, location: 'legacy' });
+  await button.click();
+  assert.deepEqual(events, []);
+});
 
 test('shows the installed version and only downloads the exact ZIP on click', async (t) => {
   const { button, status, tabsOpened } = mountBadge(t);

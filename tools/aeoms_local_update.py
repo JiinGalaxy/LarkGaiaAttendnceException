@@ -66,6 +66,10 @@ def path_id(directory, *, platform=None):
     return hashlib.sha256(value).hexdigest()[:32].translate(HEX_TO_ID)
 
 
+def mac_app_folder(home=None):
+    return (home or Path.home()).resolve() / 'Applications/AEOMS'
+
+
 def extension_files(directory):
     if (not directory.is_dir() or directory.is_symlink() or
             getattr(directory.lstat(), 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
@@ -256,6 +260,11 @@ def handle_message(config, origin, message, *, install=install_update):
                 origin not in {f'chrome-extension://{extension_id}', f'chrome-extension://{extension_id}/'} or
                 not directory.is_absolute() or directory.resolve() != directory or path_id(directory) != extension_id):
             raise UpdateError('BINDING_MISMATCH', '本机更新助手未绑定当前浏览器插件。')
+        if sys.platform == 'darwin' and message == {'operation': 'macLocation'}:
+            # Never disclose the account name or accept a path from the extension.
+            target = mac_app_folder() / 'Extension'
+            return {'ok': True, 'version': installed_version(directory),
+                    'location': 'applications' if directory == target else 'legacy'}
         if message == {'operation': 'status'}:
             if sys.platform == 'win32':
                 recover_interrupted_windows_swap(directory)

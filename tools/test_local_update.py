@@ -95,6 +95,25 @@ class LocalUpdaterTest(unittest.TestCase):
         with self.assertRaises(UpdateError):
             self.update(desired='0.5.6')
 
+    def test_mac_location_checks_only_enrolled_path_and_never_returns_it(self):
+        message = {'operation': 'macLocation'}
+        with patch('sys.platform', 'darwin'), patch('pathlib.Path.home', return_value=self.parent):
+            expected = {'ok': True, 'version': '0.5.7', 'location': 'legacy'}
+            self.assertEqual(handle_message(self.config, self.origin, message), expected)
+            target = self.parent / 'Applications/AEOMS/Extension'
+            target.parent.mkdir(parents=True)
+            create_extension(target, '0.5.7')
+            config = {'extensionDirectory': str(target), 'extensionId': path_id(target)}
+            origin = 'chrome-extension://' + path_id(target) + '/'
+            self.assertEqual(handle_message(config, origin, message), {**expected, 'location': 'applications'})
+            self.assertFalse(handle_message(config, self.origin, message)['ok'])
+            self.assertFalse(handle_message(config, origin, {**message, 'path': str(target)})['ok'])
+            target.rename(self.parent / 'moved')
+            target.symlink_to(self.extension)
+            self.assertFalse(handle_message(config, origin, message)['ok'])
+        with patch('sys.platform', 'win32'):
+            self.assertFalse(handle_message(self.config, self.origin, message)['ok'])
+
     def test_status_and_install_accept_only_the_enrolled_origin_and_exact_commands(self):
         status = {'operation': 'status'}
         self.assertEqual(handle_message(self.config, self.origin, status), {'ok': True, 'version': '0.5.7'})

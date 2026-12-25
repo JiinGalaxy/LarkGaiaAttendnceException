@@ -1,5 +1,8 @@
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -29,6 +32,28 @@ class InstallerBuildTests(unittest.TestCase):
         self.assertEqual(version, self.version)
         (target / 'manifest.json').write_bytes(self.manifest)
 
+    @unittest.skipUnless(sys.platform == 'darwin' and os.geteuid() != 0, 'Mac user-domain installer')
+    def test_migration_reuses_bundled_runtime_only_and_does_not_follow_links(self):
+        home = self.dist.resolve() / 'Mac 用户'
+        base = home / 'Library/Application Support/AEOMS'
+        script = self.dist / 'postinstall'
+        builders.render('postinstall', script, VERSION=self.version, MODE='Migrate')
+        def run():
+            return subprocess.run(['/bin/sh', str(script)], capture_output=True, text=True,
+                                  env={'HOME': str(home), 'PATH': '/bin:/usr/bin'})
+        self.assertNotEqual(run().returncode, 0)
+        arch = 'aarch64' if os.uname().machine == 'arm64' else 'x86_64'
+        runtime = base / 'Setup/0.5.17' / arch / 'bin/python3.13'
+        runtime.parent.mkdir(parents=True)
+        runtime.symlink_to('/usr/bin/false')
+        self.assertIn('完整安装包', run().stderr)
+        runtime.unlink()
+        runtime.write_text('#!/bin/sh\necho "$@"\n')
+        runtime.chmod(0o700)
+        result = run()
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout.strip(), f'-B -E -s {base}/Migrate/{self.version}/tools/aeoms_setup.py')
+
     def test_unsigned_release_rebuilds_without_publishing_or_overwriting_test_files(self):
         test = self.dist / 'unsigned-test'
         test.mkdir()
@@ -41,6 +66,7 @@ class InstallerBuildTests(unittest.TestCase):
         def macos(work, payload, cache, staged, version, signing):
             self.assertIsNone(signing)
             (staged / 'AEOMS-Setup.pkg').write_bytes(b'macos')
+            (staged / 'AEOMS-Migrate.pkg').write_bytes(b'mac migration')
 
         with patch.object(builders, 'write_verified_release', self.extract), \
                 patch.object(builders, 'windows', windows), patch.object(builders, 'macos', macos):
@@ -49,6 +75,7 @@ class InstallerBuildTests(unittest.TestCase):
                 builders.build(self.dist, self.cache, None, unsigned_release=True)
         self.assertEqual((test / 'AEOMS-Setup.exe').read_bytes(), b'test-only')
         self.assertEqual((release / 'AEOMS-Setup.exe').read_bytes(), b'windows')
+        self.assertIn('AEOMS-Migrate.pkg', ASSETS)
         self.assertEqual((release / 'SHA256SUMS.txt').read_text().splitlines(),
                          [f'{digest(release / name)}  {name}' for name in ASSETS])
         with ZipFile(release / 'AEOMS-local-updater.zip') as archive:

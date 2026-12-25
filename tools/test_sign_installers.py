@@ -21,7 +21,7 @@ class SigningTests(unittest.TestCase):
         self.exe.write_bytes(b'example')
         self.pkg = self.dist / 'AEOMS-Setup.pkg'
         self.args = (self.dist, 'B' * 40, digest(self.exe), 'https://timestamp.example.com')
-        for name in (self.pkg.name, PROJECT + '.crx', PROJECT + '.zip', 'AEOMS-local-updater.zip'):
+        for name in (self.pkg.name, 'AEOMS-Migrate.pkg', PROJECT + '.crx', PROJECT + '.zip', 'AEOMS-local-updater.zip'):
             (self.dist / name).touch()
 
     def signer(self):

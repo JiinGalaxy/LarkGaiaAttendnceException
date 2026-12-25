@@ -2130,15 +2130,17 @@ function setupBackgroundMotion(syncBridge) {
   update();
 }
 
+function updateIdle() {
+  return !busy && awaitingLogin === null && !document.querySelector('dialog[open]');
+}
+
 async function reloadExtensionWhenIdle(_version, prepare) {
-  const idle = () => !busy && awaitingLogin === null && !ui.dialog.open &&
-    !ui.calendarBatchDialog.open && !byId('transfer-settings-dialog').open && !ui.estimateDialog.open && !byId('approval-dialog').open;
-  if (!idle() || !navigator.locks || typeof chrome.runtime.reload !== 'function') return false;
+  if (!updateIdle() || !navigator.locks || typeof chrome.runtime.reload !== 'function') return false;
   const options = { ifAvailable: true };
   return navigator.locks.request('we-time-batch-leave', options, async leaveLock => {
     if (!leaveLock) return false;
     return navigator.locks.request('we-time-batch-approval', options, async approvalLock => {
-      if (!approvalLock || !idle()) return false;
+      if (!approvalLock || !updateIdle()) return false;
       if (prepare) {
         setBusy(true);
         try {
@@ -2165,6 +2167,7 @@ if (typeof ResizeObserver === 'function') {
 mountExtensionUpdate({
   button: byId('extension-update'),
   status: byId('extension-update-status'),
+  idle: updateIdle,
   reloadWhenIdle: reloadExtensionWhenIdle,
 });
 chrome.storage.onChanged?.addListener((changes, area) => {

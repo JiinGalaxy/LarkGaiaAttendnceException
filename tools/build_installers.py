@@ -21,9 +21,11 @@ WIN_HASH = '76f238f606250c87c6beac75dccd35ee99070a13490555936abb6cb64ecce3d0'
 MODULES = ('aeoms_local_update.py', 'aeoms_update_package.py', 'package_release.py')
 
 
-def render(name, destination, version):
-    destination.write_text((TEMPLATES / name).read_text(encoding='utf-8').replace('@VERSION@', version),
-                           encoding='utf-8')
+def render(name, destination, **values):
+    text = (TEMPLATES / name).read_text(encoding='utf-8')
+    for key, value in values.items():
+        text = text.replace(f'@{key}@', value)
+    destination.write_text(text, encoding='utf-8')
 
 
 def windows(work, payload, cache, dist, version):
@@ -75,6 +77,9 @@ def mac_app(work, payload, version, signing):
 
 def macos(work, payload, cache, dist, version, signing):
     mac_app(work, payload, version, signing)
+    # Reuse the previous install's Python for the small migration package.
+    # Build it before the two architectures are added to the full installer.
+    mac_package(work / 'migration', payload, dist, version, signing, migration=True)
     for cpu in ('aarch64', 'x86_64'):
         build = f'cpython-{PYTHON}-macos-{cpu}-none'
         subprocess.run(['uv', 'python', 'install', '--install-dir', str(cache / 'rt'),
@@ -87,11 +92,19 @@ def macos(work, payload, cache, dist, version, signing):
                         ignore=shutil.ignore_patterns('site-packages', '__pycache__', '*.pyc'))
         if signing:
             signing.sign_runtime(dest)
+    mac_package(work / 'setup', payload, dist, version, signing)
+
+
+def mac_package(work, payload, dist, version, signing, *, migration=False):
+    work.mkdir()
+    name = 'Migrate' if migration else 'Setup'
+    identifier = 'com.aeoms.' + name.lower()
     scripts = work / 'scripts'
     scripts.mkdir()
-    render('postinstall', scripts / 'postinstall', version)
+    render('postinstall', scripts / 'postinstall', VERSION=version, MODE=name)
     (scripts / 'postinstall').chmod(0o755)
-    render('distribution.xml', work / 'distribution.xml', version)
+    render('distribution.xml', work / 'distribution.xml', VERSION=version,
+           IDENTIFIER=identifier, TITLE='迁移工具' if migration else '考勤助手')
     resources = work / 'resources'
     resources.mkdir()
     shutil.copy2(TEMPLATES / 'finish.html', resources)
@@ -100,12 +113,12 @@ def macos(work, payload, cache, dist, version, signing):
         'RootRelativeBundlePath': 'AEOMS.app', 'BundleIsRelocatable': False,
         'BundleIsVersionChecked': True, 'BundleOverwriteAction': 'upgrade',
     }]))
-    subprocess.run(['pkgbuild', '--root', str(payload), '--identifier', 'com.aeoms.setup',
+    subprocess.run(['pkgbuild', '--root', str(payload), '--identifier', identifier,
                     '--component-plist', 'components.plist',
                     '--version', version, '--ownership', 'recommended', '--scripts', str(scripts),
-                    '--install-location', f'/Library/Application Support/AEOMS/Setup/{version}',
+                    '--install-location', f'/Library/Application Support/AEOMS/{name}/{version}',
                     'AEOMS.pkg'], cwd=work, check=True)
-    package = work / 'AEOMS-Setup.pkg'
+    package = work / f'AEOMS-{name}.pkg'
     options = ['--sign', signing.installer, '--timestamp'] if signing else []
     subprocess.run(['productbuild', '--distribution', 'distribution.xml', '--package-path', '.',
                     '--resources', str(resources), *options, str(package)], cwd=work, check=True)

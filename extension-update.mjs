@@ -1,3 +1,5 @@
+import { routeMacUpdate, showMacMigration } from './mac-migration.mjs';
+
 const REPOSITORY = "JiinGalaxy/LarkGaiaAttendnceException";
 const RELEASES = `https://github.com/${REPOSITORY}/releases`;
 const FEED = `https://raw.githubusercontent.com/${REPOSITORY}/main/releases`;
@@ -5,22 +7,26 @@ const NATIVE_UPDATE_MANIFEST = `${FEED}/update.xml`;
 export const RELEASE_MANIFEST = `${FEED}/version.json`;
 export const LOCAL_UPDATE_HOST = 'com.aeoms.local_update';
 export const LOCAL_UPDATE_PERMISSION = { permissions: ['nativeMessaging'] };
-const localUpdateReceipt = 'aeoms-local-update-receipt';
+export const localUpdateReceipt = 'aeoms-local-update-receipt';
 const REFRESH_PERIOD = 60 * 60 * 1000;
 const STATUS_DURATION = 7000;
 const STATUS_FADE_DURATION = 300;
 
 const zipUrl = version => `${RELEASES}/download/v${version}/LarkGaiaAttendnceException.zip`;
 
-export async function supportsLocalUpdate(runtime, permissions) {
+async function localPlatform(runtime, permissions) {
   const manifest = runtime?.getManifest?.();
   if (!manifest || manifest.update_url || typeof permissions?.request !== 'function') return false;
   try {
     const { os } = await runtime.getPlatformInfo();
-    return os === 'win' || os === 'mac';
+    return (os === 'win' || os === 'mac') && os;
   } catch {
     return false;
   }
+}
+
+export async function supportsLocalUpdate(runtime, permissions) {
+  return Boolean(await localPlatform(runtime, permissions));
 }
 
 export async function sendLocalUpdateMessage(runtime, message, doc = globalThis.document) {
@@ -106,6 +112,7 @@ async function requestBrowserUpdate(runtime) {
 }
 
 export function mountExtensionUpdate({ button, status, reloadWhenIdle,
+  idle = () => true, guide = showMacMigration,
   runtime = globalThis.chrome?.runtime, tabs = globalThis.chrome?.tabs, request = globalThis.fetch,
   permissions = globalThis.chrome?.permissions, storage = globalThis.chrome?.storage?.local }) {
   const manifest = runtime?.getManifest?.();
@@ -113,7 +120,7 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
   if (!button || !status || !versionParts(installed)) return;
 
   const browserManaged = manifest.update_url === NATIVE_UPDATE_MANIFEST;
-  let canRequestNative = false;
+  let platform = false;
   let publishedRelease;
   let browserReady;
   let feedCheck;
@@ -122,13 +129,7 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
   button.textContent = `v${installed}`;
   button.hidden = false;
   // Resolve the platform before the click so the permission prompt keeps the user gesture.
-  if (!browserManaged && permissions?.request) {
-    button.disabled = true;
-    supportsLocalUpdate(runtime, permissions).then(supported => {
-      canRequestNative = supported;
-      button.disabled = false;
-    });
-  }
+  button.disabled = Boolean(!browserManaged && permissions?.request);
 
   function badge() {
     const update = browserReady || publishedRelease;
@@ -174,6 +175,29 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
     }, STATUS_DURATION);
   }
 
+  async function checkMacLocation(version, automatic) {
+    if (platform !== 'mac' || !runtime.id) return true;
+    const release = `${RELEASES}/download/v${version}`;
+    let action;
+    try {
+      action = await routeMacUpdate({ runtime, storage, send: sendLocalUpdateMessage, guide, release, idle, automatic });
+    } catch {
+      showStatus('无法连接本机更新助手。已迁移请加载新目录，否则请使用 ');
+      const link = status.ownerDocument.createElement('a');
+      link.href = release + '/AEOMS-Setup.pkg';
+      link.textContent = 'Mac 完整安装包';
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      status.append(link);
+      return false;
+    }
+    if (action === 'continue') return true;
+    if (action === 'busy') showStatus('请在当前操作完成后再点击版本号。');
+    else if (action === 'download') showStatus('请按向导完成迁移并加载新目录。');
+    else if (!automatic) showStatus('已暂停。下次点击版本号可继续核对位置。');
+    return false;
+  }
+
   async function showCompletedLocalUpdate() {
     try {
       const saved = await storage?.get?.(localUpdateReceipt);
@@ -181,6 +205,12 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
       showStatus(`已更新到 v${installed}。`);
       dismissStatusAfterDelay();
       await storage.remove(localUpdateReceipt);
+      // The old workbench can only update in place. Continue the user's click
+      // after the first reload into a version that understands migration.
+      if (platform === 'mac' && await permissions.contains?.(LOCAL_UPDATE_PERMISSION)) {
+        await checkMacLocation(installed, true);
+        if (!status.hidden) dismissStatusAfterDelay();
+      }
     } catch { /* An unavailable receipt does not affect updates. */ }
   }
 
@@ -237,9 +267,10 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
     button.disabled = true;
     let reloading = false;
     try {
-      if (canRequestNative && !await authorizeLocalUpdate()) return;
+      if (platform && !await authorizeLocalUpdate()) return;
       showStatus('正在检查更新…');
       const checked = browserReady || await checkFeed();
+      if (!await checkMacLocation(checked && publishedRelease ? publishedRelease.version : installed, false)) return;
       if (!checked && !browserReady) {
         showStatus('暂时无法检查更新，请重试。');
         return;
@@ -253,7 +284,7 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
         showStatus(reloading ? `正在安装 v${browserReady.version}…` : `v${browserReady.version} 已就绪，请在当前操作完成后再点击升级。`);
       } else if (publishedRelease) {
         const { version } = publishedRelease;
-        const useLocalUpdater = canRequestNative || (!browserManaged && typeof runtime.sendNativeMessage === 'function' &&
+        const useLocalUpdater = platform || (!browserManaged && typeof runtime.sendNativeMessage === 'function' &&
           await permissions?.contains?.(LOCAL_UPDATE_PERMISSION));
         if (useLocalUpdater) reloading = await installLocalUpdate(version);
         else {
@@ -272,7 +303,13 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
   });
 
   badge();
-  void showCompletedLocalUpdate();
+  if (button.disabled) {
+    void localPlatform(runtime, permissions).then(async os => {
+      platform = os;
+      await showCompletedLocalUpdate();
+      button.disabled = false;
+    });
+  } else void showCompletedLocalUpdate();
   void checkFeed();
   setInterval(checkFeed, REFRESH_PERIOD);
 }
