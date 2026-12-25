@@ -1,13 +1,14 @@
 import json
 from pathlib import Path
 import plistlib
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
-from aeoms_setup import (CRX_ID, choose_target, finish_mac_install, mac_shortcut, setup,
+from aeoms_setup import (CRX_ID, finish_mac_install, setup,
                          setup_windows, windows_browser_mode)
 from aeoms_local_update import UpdateError, path_id
 from package_release import UPDATE_URL
@@ -22,7 +23,21 @@ class SetupTests(unittest.TestCase):
         self.root = self.home / 'AEOMS'
         self.crx = self.home / 'signed.crx'
         self.crx.write_bytes(b'fixture')
-        self.app = self.root / 'Setup/0.5.17/AEOMS.app'
+        self.folder = self.home / 'Applications/AEOMS'
+        self.target = self.folder / 'Extension'
+        self.app = self.crx.parent / 'AEOMS.app'
+        self.launcher = self.folder / 'AEOMS.app'
+        contents = self.app / 'Contents'
+        (contents / 'MacOS').mkdir(parents=True)
+        binary = contents / 'MacOS/AEOMS'
+        binary.write_bytes(b'launcher')
+        binary.chmod(0o755)
+        (contents / '_CodeSignature').mkdir()
+        (contents / '_CodeSignature/CodeResources').touch()
+        (contents / 'Info.plist').write_bytes(plistlib.dumps({
+            'CFBundleIdentifier': 'com.aeoms.workbench', 'CFBundleExecutable': 'AEOMS',
+            'CFBundleVersion': '0.5.16',
+        }))
 
     def bind(self, name, version='0.5.15'):
         folder = self.home / name
@@ -46,119 +61,117 @@ class SetupTests(unittest.TestCase):
                 setup(self.root, self.crx, '0.5.16', home=self.home)
             self.assertEqual((target / 'dashboard.mjs').read_text(), 'changed')
 
-    def test_mac_preserves_bound_library_install_and_browser_id(self):
-        self.root = self.home / 'Library/Application Support/AEOMS'
-        self.root.mkdir(parents=True)
-        original = self.bind('Library/Application Support/AEOMS/Extension', '0.5.18')
-        with patch('aeoms_setup.install_update') as update, patch('aeoms_setup.install_host') as host:
-            self.assertEqual(setup(self.root, self.crx, '0.5.19', home=self.home), original)
-        self.assertEqual(update.call_args.args, (original, '0.5.18', '0.5.19'))
-        host.assert_called_once_with(original, path_id(original), 'stable', home=self.home)
-        self.assertFalse((self.home / 'Applications/AEOMS').exists())
+    def install_mac(self):
+        with patch('aeoms_setup.write_verified_release',
+                   side_effect=lambda _, v, folder: create_extension(folder, v)):
+            return setup(self.root, self.crx, '0.5.16', home=self.home)
+
+    def assert_physical_install(self):
+        for path in (self.target, self.launcher):
+            self.assertEqual(path.resolve(strict=True), path)
+            self.assertFalse(any(item.is_symlink() for item in path.rglob('*')))
+        self.assertEqual((self.target / 'dashboard.mjs').read_text(), '0.5.16')
+        self.assertEqual((self.launcher / 'Contents/MacOS/AEOMS').read_bytes(), b'launcher')
+        self.assertFalse((self.home / 'Desktop/AEOMS.app').is_symlink())
+
+    def legacy_links(self):
+        (self.home / 'Downloads').mkdir()
+        original = self.bind('Downloads/原目录')
+        self.folder.mkdir(parents=True)
+        self.target.symlink_to(original, target_is_directory=True)
+        self.launcher.symlink_to(self.root / 'Setup/0.5.15/AEOMS.app', target_is_directory=True)
+        return original
+
+    def test_mac_replaces_known_links_without_writing_through_to_downloads(self):
+        original = self.legacy_links()
+        with patch('aeoms_setup.install_host') as host:
+            self.assertEqual(self.install_mac(), self.target)
+            host.assert_called_once_with(self.target, path_id(self.target), 'stable', home=self.home)
+            self.assertEqual((original / 'dashboard.mjs').read_text(), '0.5.15')
+            shutil.rmtree(original)
+            self.assert_physical_install()
+            self.assertEqual(self.install_mac(), self.target)
+            self.assert_physical_install()
+
+    def test_mac_migrates_broken_links_after_downloads_cleanup(self):
+        original = self.legacy_links()
+        shutil.rmtree(original)
+        with patch('aeoms_setup.install_host'):
+            self.install_mac()
+        self.assert_physical_install()
+
+    def test_mac_uses_fixed_location_even_with_multiple_old_bindings(self):
+        old = self.bind('旧目录')
+        self.bind('other')
+        with patch('aeoms_setup.install_host') as host:
+            self.assertEqual(self.install_mac(), self.target)
+            host.assert_called_once_with(self.target, path_id(self.target), 'stable', home=self.home)
+        self.assertEqual((old / 'dashboard.mjs').read_text(), '0.5.15')
+        self.assert_physical_install()
 
     def test_mac_rejects_redirected_applications_folder(self):
         (self.home / 'Applications').symlink_to(self.home, target_is_directory=True)
         with patch('aeoms_setup.install_host') as host, self.assertRaisesRegex(UpdateError, '符号链接'):
-            setup(self.root, self.crx, '0.5.19', home=self.home)
+            self.install_mac()
         host.assert_not_called()
         self.assertFalse((self.root / 'Extension').exists())
 
-    def test_reuses_one_binding_and_refuses_multiple(self):
-        target = self.bind('原安装 目录')
-        self.assertEqual(choose_target(self.root), target)
-        self.bind('Other')
-        with self.assertRaises(UpdateError):
-            choose_target(self.root)
+    def test_mac_leaves_unrecognized_symlinks_untouched(self):
+        self.folder.mkdir(parents=True)
+        for item in (self.target, self.launcher):
+            with self.subTest(item=item):
+                item.symlink_to(self.home)
+                with self.assertRaises(UpdateError):
+                    self.install_mac()
+                self.assertEqual(item.readlink(), self.home)
+                item.unlink()
 
     def test_host_not_registered_for_invalid_package(self):
+        old = self.legacy_links()
         with patch('aeoms_setup.install_host') as host, self.assertRaises(ValueError):
             setup(self.root, self.crx, '0.5.16', home=self.home)
         host.assert_not_called()
-        self.assertFalse((self.home / 'Applications/AEOMS/Extension').exists())
+        self.assertEqual(self.target.readlink(), old)
+        self.assertTrue(self.launcher.is_symlink())
+
+    def test_mac_restores_both_entries_if_host_registration_fails(self):
+        original = self.legacy_links()
+        old_app = self.launcher.readlink()
+        with patch('aeoms_setup.install_host', side_effect=OSError), self.assertRaises(OSError):
+            self.install_mac()
+        self.assertEqual(self.target.readlink(), original)
+        self.assertEqual(self.launcher.readlink(), old_app)
+
+    def test_mac_rejects_foreign_app_and_preserves_user_data(self):
+        self.launcher.mkdir(parents=True)
+        (self.launcher / 'private').write_text('keep me')
+        with patch('aeoms_setup.install_host') as host, self.assertRaises(UpdateError):
+            self.install_mac()
+        self.assertEqual((self.launcher / 'private').read_text(), 'keep me')
+        host.assert_not_called()
+        self.assertFalse(self.target.exists())
 
     def test_no_downgrade_or_unrelated_overwrite(self):
-        folder = self.bind('newer', '0.5.17')
+        self.folder.mkdir(parents=True)
+        create_extension(self.target, '0.5.17')
+        with self.assertRaisesRegex(UpdateError, '版本更高'):
+            self.install_mac()
+        self.assertEqual((self.target / 'dashboard.mjs').read_text(), '0.5.17')
+        create_extension(self.target, '0.5.15')
+        (self.target / 'unrelated.txt').touch()
         with self.assertRaises(UpdateError):
-            setup(self.root, self.crx, '0.5.16', home=self.home)
-        self.assertEqual((folder / 'dashboard.mjs').read_text(), '0.5.17')
-        (folder / 'unrelated.txt').touch()
-        with self.assertRaises(UpdateError):
-            setup(self.root, self.crx, '0.5.18', home=self.home)
-        self.assertTrue((folder / 'unrelated.txt').exists())
+            self.install_mac()
+        self.assertTrue((self.target / 'unrelated.txt').exists())
 
-    def test_shortcut_does_not_replace_existing_application(self):
-        app = self.home / 'AEOMS.app'
-        app.mkdir()
-        mac_shortcut(self.home, 'a'*32, self.app)
-        self.assertFalse(list(app.iterdir()))
-
-    def test_mac_shortcut_migrates_only_exact_legacy_app_and_same_id(self):
-        app = self.home / 'AEOMS.app'
-        exe = app / 'Contents/MacOS/AEOMS'
-        exe.parent.mkdir(parents=True)
-        (app / 'Contents/Info.plist').write_bytes(plistlib.dumps({
-            'CFBundleIdentifier': 'com.aeoms.workbench', 'CFBundleExecutable': 'AEOMS',
-            'CFBundleName': 'AEOMS', 'CFBundlePackageType': 'APPL', 'LSUIElement': True,
-        }))
-        ext = 'a' * 32
-        exe.write_text('#!/bin/sh\nexec /usr/bin/open -a "Microsoft Edge" '
-                       f'"chrome-extension://{ext}/dashboard.html"\n')
-        mac_shortcut(self.home, 'b' * 32, self.app)
-        self.assertFalse(app.is_symlink())
-        (app / 'custom.txt').touch()
-        mac_shortcut(self.home, ext, self.app)
-        self.assertTrue((app / 'custom.txt').exists())
-        (app / 'custom.txt').unlink()
-        self.app.mkdir(parents=True)
-        mac_shortcut(self.home, ext, self.app)
-        self.assertEqual(app.readlink(), self.app)
-        upgraded = self.root / 'Setup/0.5.18/AEOMS.app'
-        mac_shortcut(self.home, ext, upgraded)
-        self.assertEqual(app.readlink(), upgraded)
-
-    def test_mac_reinstall_exposes_original_binding_in_personal_applications(self):
-        target = self.bind('原目录')
-        folder = self.home / 'Applications/AEOMS'
-        (self.home / 'Desktop').mkdir()
-        self.app.mkdir(parents=True)
-        upgraded = self.root / 'Setup/0.5.19/AEOMS.app'
-        upgraded.mkdir(parents=True)
-        with patch('aeoms_setup.subprocess.run') as run:
-            finish_mac_install(target, self.app, home=self.home)
-            finish_mac_install(target, upgraded, home=self.home)
-        self.assertEqual((folder / 'Extension').readlink(), target)
-        self.assertEqual((folder / 'AEOMS.app').readlink(), upgraded)
-        self.assertEqual((self.home / 'Desktop/AEOMS.app').readlink(), upgraded)
-        self.assertEqual(choose_target(self.root, home=self.home), target)
-        self.assertEqual(run.call_args_list[0].args[0], ['/usr/bin/open', '-R', str(target)])
-        self.assertEqual(run.call_args_list[1].args[0], ['/usr/bin/open', '-n', str(self.app), '--args', '--setup'])
-
-    def test_mac_fresh_install_keeps_real_extension_next_to_launcher(self):
-        folder = self.home / 'Applications/AEOMS'
-        folder.mkdir(parents=True)
-        target = self.bind('Applications/AEOMS/Extension')
-        self.app.mkdir(parents=True)
-        with patch('aeoms_setup.subprocess.run'):
-            finish_mac_install(target, self.app, home=self.home)
-        self.assertFalse(target.is_symlink())
-        self.assertTrue((target / 'manifest.json').is_file())
-        self.assertEqual((folder / 'AEOMS.app').readlink(), self.app)
-
-    def test_mac_shortcuts_leave_existing_files_and_redirected_folders_alone(self):
-        target = self.bind('原目录')
-        folder = self.home / 'Applications/AEOMS'
-        folder.mkdir(parents=True)
-        (folder / 'Extension').write_text('unrelated')
-        (folder / 'AEOMS.app').mkdir()
-        with patch('aeoms_setup.subprocess.run'):
-            finish_mac_install(target, self.app, home=self.home)
-            self.assertEqual((folder / 'Extension').read_text(), 'unrelated')
-            self.assertFalse((folder / 'AEOMS.app').is_symlink())
-            folder.rename(self.home / 'other')
-            folder.symlink_to(target, target_is_directory=True)
-            finish_mac_install(target, self.app, home=self.home)
-        self.assertFalse((target / 'AEOMS.app').is_symlink())
-        self.assertFalse((target / 'Extension').is_symlink())
+    def test_mac_upgrade_reuses_local_id_and_opens_visible_app(self):
+        self.folder.mkdir(parents=True)
+        create_extension(self.target, '0.5.15')
+        with patch('aeoms_setup.install_host') as host, patch('aeoms_setup.subprocess.run') as run:
+            finish_mac_install(self.install_mac())
+            host.assert_called_once_with(self.target, path_id(self.target), 'stable', home=self.home)
+        self.assert_physical_install()
+        self.assertEqual(run.call_args_list[0].args[0], ['/usr/bin/open', '-R', str(self.target)])
+        self.assertEqual(run.call_args_list[1].args[0], ['/usr/bin/open', '-n', str(self.launcher), '--args', '--setup'])
 
     @unittest.skipUnless(sys.platform == 'darwin', 'macOS browser selection')
     def test_mac_browser_destinations_and_binding(self):

@@ -23,7 +23,7 @@ if installed.isEmpty {
 var index = 0
 if installed.count > 1 {
     index = alert(setup ? "选择加载 AEOMS 的浏览器" : "用哪个浏览器打开 AEOMS？",
-                  setup ? "请开启开发者模式，加载访达中选中的文件夹。两个浏览器可分别加载同一目录。"
+                  setup ? "请加载个人「应用程序 → AEOMS → Extension」。如果旧版加载自其他目录，请先停用旧版，再加载新目录。两个浏览器需分别设置。"
                         : "请选择已加载 AEOMS 扩展的浏览器。",
                   installed.map(\.name) + ["取消"])
 }

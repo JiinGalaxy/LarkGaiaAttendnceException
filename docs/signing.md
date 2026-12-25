@@ -1,6 +1,6 @@
 # AEOMS 安装包签名与发布验收
 
-**0.5.19 的签名状态**　扩展 CRX 沿用原有签名。Windows EXE 和 macOS PKG 均未做发行签名，PKG 未经 Apple 公证。未签名发行包用 `--unsigned-release` 单独构建，操作见[维护者发布](../README.md#维护者发布)。`--unsigned-test` 生成的文件仅供本地测试。
+**0.5.20 的签名状态**　扩展 CRX 沿用原有签名。Windows EXE 和 macOS PKG 均未做发行签名，PKG 未经 Apple 公证。未签名发行包用 `--unsigned-release` 单独构建，操作见[维护者发布](../README.md#维护者发布)。`--unsigned-test` 生成的文件仅供本地测试。
 
 以下流程供将来申请证书后使用。目前签名流程仅用模拟证书信息和模拟服务回执做过测试。
 
@@ -82,7 +82,7 @@ Get-AuthenticodeSignature .\dist\for-signing\AEOMS-Setup.exe |
 
 - [ ] 将签名后的目录取回 Mac。核对 PKG、更新助手 ZIP、扩展 ZIP 和 CRX 与先前的构建文件逐字节一致。在最终目录执行下列检查。
 - [ ] 在员工同策略的 Windows 电脑、Apple 芯片 Mac 和 Intel Mac 上测试首次安装和覆盖安装。核对发布者、安装路径和升级后的用户设置。
-- [ ] 分别在 Edge、Chrome 加载同一扩展目录并启用一键更新。检查桌面入口、工作台登录、助手连接和版本更新。不得为通过测试而关闭系统防护。
+- [ ] 分别在 Edge、Chrome 加载同一扩展目录并启用一键更新。检查 Windows 桌面入口、Mac 个人「应用程序」下的实体启动器和扩展目录、工作台登录、助手连接和版本更新。不得为通过测试而关闭系统防护。
 - [ ] 仅使用验收通过的最终文件发布。上传后重新下载并对照审批单中的最终哈希，最后更新扩展版本清单。保留公证提交 ID 和签名验证记录。
 
 ```sh

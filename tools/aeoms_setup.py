@@ -1,14 +1,16 @@
 """Install the signed extension and its bundled native host for the current user."""
+from contextlib import ExitStack
 import json
 import os
 from pathlib import Path
 import plistlib
+import shutil
 import subprocess
 import sys
 import tempfile
 
 from aeoms_local_update import (HEX_TO_ID, WINDOWS_BROWSERS, UpdateError, host_lock, install_host,
-                                installed_version, install_update, path_id, version_key)
+                                installed_version, install_update, matches_release, path_id, version_key)
 from aeoms_update_package import PUBLISHER_KEY_SHA256, write_verified_release
 from package_release import PROJECT, UPDATE_URL
 
@@ -20,34 +22,100 @@ def mac_app_folder(home):
     return (home or Path.home()).resolve() / 'Applications/AEOMS'
 
 
-def choose_target(root, *, home=None):
-    # Reuse a single verified binding so the user's existing browser ID and settings survive.
-    targets = set()
-    for config in (root / 'EdgeLocalUpdate').glob('*/local-update.json'):
+def check_mac_link(root, entry):
+    """Only migrate links created by the previous installer. Never follow them."""
+    old = entry.readlink()
+    if entry.name == 'AEOMS.app':
+        known = (old.name == entry.name and old.parent.parent == root / 'Setup'
+                 and old.parent.name not in ('.', '..'))
+    else:
+        key = path_id(old)
+        config = root / 'EdgeLocalUpdate' / key / 'local-update.json'
         try:
-            data = json.loads(config.read_bytes())
-            path = Path(data['extensionDirectory'])
-            if (not path.is_absolute() or path != path.resolve() or
-                    path_id(path) != config.parent.name or data['extensionId'] != config.parent.name):
+            binding = json.loads(config.read_bytes())
+            known = (old.is_absolute() and isinstance(binding, dict) and
+                     binding.get('extensionId') == key and binding.get('extensionDirectory') == str(old))
+        except (OSError, ValueError):
+            known = False
+    if not known:
+        raise UpdateError('INVALID_TARGET', f'无法确认 {entry} 的符号链接来源，已保留原文件。')
+
+
+def launcher_version(app):
+    """Do not overwrite an unrelated bundle or remove user files on reinstall."""
+    contents = app / 'Contents'
+    info = contents / 'Info.plist'
+    binary = contents / 'MacOS/AEOMS'
+    signature = contents / '_CodeSignature'
+    expected = {contents, info, binary.parent, binary, signature, signature / 'CodeResources'}
+    if (not app.is_symlink() and set(app.rglob('*')) == expected and
+            not any(p.is_symlink() for p in expected) and binary.is_file() and os.access(binary, os.X_OK)):
+        try:
+            data = plistlib.loads(info.read_bytes())
+            if (isinstance(data, dict) and data.get('CFBundleIdentifier') == 'com.aeoms.workbench'
+                    and data.get('CFBundleExecutable') == 'AEOMS'):
+                return version_key(data.get('CFBundleVersion'))
+        except (OSError, ValueError, plistlib.InvalidFileException):
+            pass
+    raise UpdateError('INVALID_TARGET', f'无法确认 {app} 是 AEOMS 启动器，已保留原文件。')
+
+
+def install_mac(root, package, version, home):
+    folder = mac_app_folder(home)
+    if folder.resolve() != folder:
+        raise UpdateError('INVALID_TARGET', '安装目录不能是符号链接。')
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    target, app = folder / 'Extension', folder / 'AEOMS.app'
+    requested = version_key(version)
+    current = None
+    for entry in (target, app):
+        if entry.is_symlink():
+            check_mac_link(root, entry)
+        elif entry.exists():
+            if entry == target:
+                current = installed_version(entry)
+                installed = version_key(current)
+            else:
+                installed = launcher_version(entry)
+            if installed > requested:
+                raise UpdateError('DOWNGRADE', '已安装的版本更高，请使用最新安装包。')
+
+    # Build from the signed package even if the old Downloads folder is gone.
+    # Stage on the destination volume and restore both entries if registration fails.
+    with tempfile.TemporaryDirectory(dir=folder) as work, ExitStack() as rollback:
+        staging = Path(work)
+        extension = staging / target.name
+        extension.mkdir()
+        write_verified_release(package.read_bytes(), version, extension)
+        if current == version and not matches_release(target, extension):
+            raise UpdateError('CONFLICT', '同版本目录内容不同，已保留原文件。')
+        source = package.parent / app.name
+        if launcher_version(source) != requested:
+            raise UpdateError('INVALID_VERSION', '启动器和扩展版本不一致。')
+        shutil.copytree(source, staging / app.name)
+        for entry in (target, app):
+            if entry == target and current == version:
                 continue
-            if path.exists():
-                installed_version(path)
-                targets.add(path)
-        except (ValueError, TypeError, KeyError):
-            continue
-    if len(targets) > 1:
-        raise UpdateError('MULTIPLE', '检测到多个已绑定目录，请在原工作台点击版本号更新。')
-    if targets:
-        return next(iter(targets))
-    return mac_app_folder(home) / 'Extension'
+            if entry.is_symlink() or entry.exists():
+                backup = staging / ('old-' + entry.name)
+                entry.rename(backup)
+                rollback.callback(backup.rename, entry)
+            staged = staging / entry.name
+            staged.rename(entry)
+            rollback.callback(entry.rename, staged)
+        install_host(target, path_id(target), 'stable', home=home)
+        rollback.pop_all()
+    return target
 
 
 def setup(root, package, version, *, home=None, selected_root=False, windows_browsers=None):
     version_key(version)
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     with host_lock(root):
-        # A Windows directory selection must take precedence over a previous binding.
-        target = root / 'Extension' if selected_root else choose_target(root, home=home)
+        if not selected_root:
+            return install_mac(root, package, version, home)
+        # Windows uses the directory chosen in the installer.
+        target = root / 'Extension'
         if target.is_symlink() or target.resolve() != target:
             raise UpdateError('INVALID_TARGET', '安装目录不能是符号链接。')
         artifact = package.read_bytes()
@@ -58,7 +126,6 @@ def setup(root, package, version, *, home=None, selected_root=False, windows_bro
             if current != version:
                 install_update(target, current, version, download=lambda _: artifact)
             else:
-                from aeoms_local_update import matches_release
                 with tempfile.TemporaryDirectory(dir=root) as temp:
                     write_verified_release(artifact, version, Path(temp))
                     if not matches_release(target, Path(temp)):
@@ -121,75 +188,8 @@ def setup_windows(root, bundle, version, browsers):
     (bundle / 'binding.ini').write_text('\n'.join(binding) + '\n', encoding='utf-16')
 
 
-def legacy_shortcut(app, extension_id):
-    # Migrate only the exact shell bundle generated by earlier installers.
-    contents = app / 'Contents'
-    macos = contents / 'MacOS'
-    info = contents / 'Info.plist'
-    exe = macos / 'AEOMS'
-    paths = {contents, macos, info, exe}
-    if any(path.is_symlink() for path in paths) or set(app.rglob('*')) != paths:
-        return False
-    expected = plistlib.dumps({
-        'CFBundleIdentifier': 'com.aeoms.workbench', 'CFBundleExecutable': 'AEOMS',
-        'CFBundleName': 'AEOMS', 'CFBundlePackageType': 'APPL', 'LSUIElement': True,
-    })
-    script = ('#!/bin/sh\nexec /usr/bin/open -a "Microsoft Edge" '
-              f'"chrome-extension://{extension_id}/dashboard.html"\n')
-    return info.read_bytes() == expected and exe.read_bytes() == script.encode()
-
-
-def mac_shortcut(folder, extension_id, app):
-    # A link keeps the packaged app and its signature intact across installations.
-    shortcut = folder / 'AEOMS.app'
-    if not folder.is_dir():
-        return
-    if shortcut.is_symlink():
-        previous = shortcut.readlink()
-        if previous == app:
-            return
-        if previous.name != app.name or previous.parent.parent != app.parent.parent:
-            return
-    elif shortcut.exists() and not legacy_shortcut(shortcut, extension_id):
-        return
-    with tempfile.TemporaryDirectory(dir=folder) as temp:
-        link = Path(temp) / 'AEOMS.app'
-        link.symlink_to(app, target_is_directory=True)
-        if not shortcut.is_symlink() and shortcut.exists():
-            backup = Path(temp) / 'legacy.app'
-            shortcut.rename(backup)
-            try:
-                link.rename(shortcut)
-            except OSError:
-                backup.rename(shortcut)
-                raise
-        else:
-            link.replace(shortcut)
-
-
-def mac_app_entries(home, target, app):
-    folder = mac_app_folder(home)
-    # Never place shortcuts inside a bound extension or follow a redirected parent.
-    if folder.resolve() != folder or folder == target or target in folder.parents:
-        return
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    mac_shortcut(folder, path_id(target), app)
-    # A legacy installation keeps its path-based browser ID and updater registration.
-    entry = folder / 'Extension'
-    if entry != target and not entry.is_symlink() and not entry.exists():
-        entry.symlink_to(target, target_is_directory=True)
-
-
-def finish_mac_install(target, app, *, home=None):
-    home = home or Path.home()
-    try:
-        mac_app_entries(home, target, app)
-    except OSError:
-        print('未能创建个人应用程序入口，请使用访达选中的扩展目录。', file=sys.stderr)
-    try:
-        mac_shortcut(home / 'Desktop', path_id(target), app)
-    except OSError:
-        print('未能创建桌面快捷方式，可通过 Edge 或 Chrome 的扩展菜单打开 AEOMS。', file=sys.stderr)
+def finish_mac_install(target):
+    app = target.parent / 'AEOMS.app'
     subprocess.run(['/usr/bin/open', '-R', str(target)], check=False)
     subprocess.run(['/usr/bin/open', '-n', str(app), '--args', '--setup'], check=False)
 
@@ -208,7 +208,7 @@ def main():
         setup_windows(root, bundle, version, sys.argv[1:])
     else:
         target = setup(root, bundle / (PROJECT + '.crx'), version)
-        finish_mac_install(target, bundle / 'AEOMS.app')
+        finish_mac_install(target)
 
 
 if __name__ == '__main__':

@@ -4,42 +4,39 @@
 
 AEOMS 是一款浏览器扩展，用于处理 WE-Time 考勤异常、请假、补卡和审批。扩展复用飞书官方登录，不索取密码。接口不可用时，会通过已登录的 WE-Time 标签页核对或补齐。请先确认你的组织允许安装第三方扩展。
 
-## 本次更新（beta 0.5.19）
+## 本次更新（beta 0.5.20）
 
 [下载与安装](#安装与连接) · [Windows 安装](#windows-安装) · [macOS 安装](#macos-安装) · [ZIP 备用安装](#zip-备用安装) · [在浏览器中加载扩展](#在浏览器中加载扩展) · [设置一键更新](#4-在工作台启用一键更新)
 
-- Windows 和 macOS 用户可以直接点击工作台左上角的版本号。首次使用时，按浏览器提示允许连接本机更新助手。有新版时，助手会自动下载、校验、替换文件并重新加载扩展。
-- 修复了 Edge 首次授权后仍提示「无法连接本机更新助手」的问题。无需刷新工作台或再次点击版本号。
-- 拒绝授权会停止更新，不会自动下载 ZIP。可以再次点击版本号授权，也可以选择手动下载。后台检查更新不会弹窗。
-- macOS 首次安装时，扩展放在当前用户的「应用程序」文件夹里。重装时，如果只绑定过一个有效目录，安装器会沿用它，保留扩展 ID 和设置。
-- **macOS 安装器修复（仅源码，尚未发布）**　安装器会在个人「应用程序 → AEOMS」里放置工作台快捷方式 `AEOMS.app`。若沿用旧目录，`Extension` 会指向原来的扩展文件夹。已经发布的 0.5.19 安装包仍按下方说明操作。
+- macOS 安装包会把扩展文件和启动器直接装进个人「应用程序」里的 `AEOMS` 文件夹。新装和重装都使用这个位置。安装器遇到旧版创建的快捷方式时，会用实体文件替换它，保留旧目录中的文件。
+- Edge 和 Chrome 的更新助手都绑定到新目录。按下方步骤切换后，即使清空「下载」，扩展和启动器也能继续使用。
 
-**从 0.5.17 或 0.5.18 升级**　已经启用一键更新的用户可以直接点击版本号。如果点击后只下载了 ZIP，最简单的办法是下载下方的 0.5.19 一体化安装包，选择原安装目录。也可以在旧版「连接设置」里[启用一次更新助手](#4-在工作台启用一键更新)后再升级。从 0.5.19 开始，授权入口就在版本号上。
+**Mac 用户从旧目录迁移**　请运行 [0.5.20 安装包][mac-setup]，再按 [macOS 安装说明](#macos-安装)加载新目录。单击工作台版本号只更新当前目录中的文件，无法迁移安装位置。
 
 ## 安装与连接
 
 如果公司已部署 AEOMS，请先到浏览器的扩展列表查看，避免重复安装。自行安装时，从下表选择一个下载包。固德威员工可直接用自己的飞书账号登录，无需填写企业代码和飞书应用 ID。
 
-| 安装方式 | 下载 0.5.19 | 更新助手 |
+| 安装方式 | 下载 0.5.20 | 更新助手 |
 | --- | --- | --- |
 | [Windows x64](#windows-安装) | [AEOMS-Setup.exe][windows-setup] | 已包含，支持 Edge 和 Chrome |
 | [macOS（Apple 芯片和 Intel）](#macos-安装) | [AEOMS-Setup.pkg][mac-setup] | 已包含，支持 Edge 和 Chrome |
 | [ZIP 备用安装（两个系统通用）](#zip-备用安装) | [LarkGaiaAttendnceException.zip][extension-zip] | 可手动更新，按需另装助手 |
 
-[windows-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.19/AEOMS-Setup.exe
+[windows-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.20/AEOMS-Setup.exe
 [history-patch]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.17/AEOMS-0.5.17-history-fix.zip
-[mac-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.19/AEOMS-Setup.pkg
-[extension-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.19/LarkGaiaAttendnceException.zip
-[updater-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.19/AEOMS-local-updater.zip
-[checksums]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.19/SHA256SUMS.txt
+[mac-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.20/AEOMS-Setup.pkg
+[extension-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.20/LarkGaiaAttendnceException.zip
+[updater-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.20/AEOMS-local-updater.zip
+[checksums]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.20/SHA256SUMS.txt
 
 > [!IMPORTANT]
-> Windows 安装包尚未签名，macOS 安装包尚未取得 Apple Developer ID 签名和公证。请从[本项目的发行页](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/tag/v0.5.19)下载，核对文件后再打开。若校验不符、系统报告恶意软件或文件损坏，请停止安装并联系 IT。请勿关闭系统安全防护或绕过公司策略。
+> Windows 安装包尚未签名，macOS 安装包尚未取得 Apple Developer ID 签名和公证。请从[本项目的发行页](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/tag/v0.5.20)下载，核对文件后再打开。若校验不符、系统报告恶意软件或文件损坏，请停止安装并联系 IT。请勿关闭系统安全防护或绕过公司策略。
 
 <details>
 <summary>点击查看如何核对下载文件的 SHA-256</summary>
 
-下载 [0.5.19 校验清单][checksums]。Windows、macOS、扩展 ZIP、CRX 和更新助手共用这份清单。
+下载 [0.5.20 校验清单][checksums]。Windows、macOS、扩展 ZIP、CRX 和更新助手共用这份清单。
 
 **Windows**　打开下载文件所在的文件夹，点击地址栏，输入 `powershell` 后按回车。根据下载的文件，运行下面对应的一行。
 
@@ -71,7 +68,7 @@ shasum -a 256 ~/Downloads/LarkGaiaAttendnceException.zip
 4. 在「选择浏览器」勾选 Microsoft Edge、Google Chrome 或两者。需要粘贴路径时，勾选「需要手动加载时，将扩展目录复制到剪贴板」，然后点「安装」。
 5. 查看向导显示的每个浏览器的处理方式。若提示已检测到公司策略，等待浏览器自动安装。若提示已打开扩展管理页，请按[加载扩展](#在浏览器中加载扩展)的步骤选择 `Extension` 文件夹，例如 `D:\AEOMS\Extension`。两种方式可以同时使用，详见[公司部署说明](#windows-浏览器选择与公司部署)。
 
-![Windows 0.5.19 操作示意图。勾选要打开的浏览器后，根据每个浏览器的提示完成安装](docs/images/windows-browser-choice.svg)
+![Windows 0.5.20 操作示意图。勾选要打开的浏览器后，根据每个浏览器的提示完成安装](docs/images/windows-browser-choice.svg)
 
 <details>
 <summary>查看 SmartScreen 提示和 0.5.17 旧版向导</summary>
@@ -84,7 +81,7 @@ shasum -a 256 ~/Downloads/LarkGaiaAttendnceException.zip
 
 #### Windows 审批记录补丁
 
-建议直接升级到 0.5.19。如果必须保留 0.5.17，可按下方说明安装旧版补丁。请勿将旧补丁覆盖到新版。
+建议直接升级到 0.5.20。如果必须保留 0.5.17，可按下方说明安装旧版补丁。请勿将旧补丁覆盖到新版。
 
 <details>
 <summary>仅供 0.5.17 用户使用</summary>
@@ -118,27 +115,22 @@ shasum -a 256 ~/Downloads/LarkGaiaAttendnceException.zip
 1. 下载 [AEOMS-Setup.pkg][mac-setup]，用[校验清单][checksums]核对后双击打开。如果直接进入安装器，跳到第 3 步。
 2. 如果 Mac 仅提示无法验证开发者或无法检查软件，点「完成」，随即打开「系统设置 → 隐私与安全性」。向下滚动到「安全性」，找到这份安装包。确认来源可信且公司允许后，点「仍要打开」，按提示验证身份并确认打开。如果没有此选项，请联系 IT。[查看 Apple 图解](https://support.apple.com/zh-cn/102445)
 3. 跟随安装器完成安装。电脑上同时装有 Edge 和 Chrome 时，选择要用的浏览器。只装了其中一个时，会直接打开它。
-4. 按[加载扩展](#在浏览器中加载扩展)的步骤，选择访达高亮显示的文件夹。新装时，从自己的「个人文件夹 → 应用程序 → AEOMS」进入，选中 **Extension**。在浏览器的文件夹选择窗口里，也可以按 `⇧ Shift + ⌘ Command + G`，粘贴 `~/Applications/AEOMS/Extension` 后按回车。开头的 `~` 代表当前用户的个人文件夹，请保留它。
+4. 在扩展管理页查看 AEOMS 的「详细信息 → 加载位置」。如果以前加载的是「下载」、资源库或其他目录，先停用旧版。若已经加载 `~/Applications/AEOMS/Extension` 下的实体文件夹，只需点「重新加载」，跳到第 6 步。
+5. 按[加载扩展](#在浏览器中加载扩展)的步骤，选择访达高亮显示的 **Extension** 文件夹。也可以在选择窗口按 `⇧⌘G`，粘贴 `~/Applications/AEOMS/Extension` 后按回车。开头的 `~` 代表当前用户的个人文件夹。Edge 和 Chrome 需要分别加载一次。
+6. 在访达按 `⇧⌘H` 打开个人文件夹，再进「应用程序 → AEOMS」，双击 **AEOMS.app**。迁移目录会改变解压版扩展的 ID。如果工作台提示「飞书认证」，请重新认证。使用自定义连接或请假规则的用户请核对设置。首次点版本号时，按提示允许连接更新助手。
 
-![macOS 首次安装示意图。在访达按 ⇧⌘H 打开个人文件夹，进入应用程序下的 AEOMS，选择 Extension](docs/images/install-macos-applications.svg)
+![在访达按 ⇧⌘H 打开个人文件夹，进入应用程序下的 AEOMS，选择 Extension](docs/images/install-macos-applications.svg)
 
-**在「应用程序」里找不到 AEOMS？**
-
-- 在访达按 `⇧⌘H` 打开自己的个人文件夹，再打开里面的「应用程序」。访达侧边栏的「应用程序」通常打开系统目录 `/Applications`，个人目录是 `~/Applications`。
-- 如果重装过 0.5.19，安装器可能沿用了原来的扩展目录。双击桌面的 **AEOMS** 可打开工作台。要找扩展文件夹，请到浏览器的扩展管理页，点 AEOMS 的「详细信息」，查看「加载位置」。如果目录在「下载」里，清理下载文件时请保留它。
-- 给另一个浏览器加载时，选择安装完成后访达高亮显示的原目录。如果之前使用旧版默认路径，可以按 `⇧⌘G` 输入 `~/Library/Application Support/AEOMS/Extension`。已经加载同一目录的浏览器只需点「重新加载」。
-
-点击工作台版本号只更新扩展。要给 Chrome 注册本机更新助手，请重新运行 macOS 安装包。
+**什么时候可以清理「下载」？**　在每个使用 AEOMS 的浏览器里，确认「加载位置」指向个人「应用程序」中的 `AEOMS/Extension`，并且能打开新版工作台，再清理原下载文件。安装包不会删除原目录。访达侧边栏的「应用程序」通常打开系统目录 `/Applications`，个人目录是 `~/Applications`。
 
 <details>
 <summary>Mac 重装时提示「安装失败」</summary>
 
 在安装器的「窗口 → 安装日志」中选择显示全部日志。只有看到「同版本目录内容不同，已保留原文件」时，才按下面的步骤处理。安装器会保留原目录里的本地修改，即使你已从浏览器移除了扩展。
 
-1. 在浏览器的扩展详情中确认 AEOMS 原来的加载路径。若扩展已移除，请先核实更新助手绑定的目录。无法确认时请联系维护者。
-2. 关闭 AEOMS 工作台，记下原路径，把含有 `manifest.json` 的扩展文件夹移到其他位置备份。保留更新助手和安装目录。
-3. 下载[同版本的扩展 ZIP][extension-zip]，按[校验清单][checksums]核对文件。解压后，把直接含有 `manifest.json` 的文件夹放回原路径，保持原文件夹名称不变。如果原路径为空，安装器可能改用默认目录。
-4. 重新运行校验过的安装包。在浏览器的扩展管理页点「重新加载」。如果已移除扩展，请[重新加载原路径下的文件夹](#在浏览器中加载扩展)。
+1. 关闭 AEOMS 工作台。在访达按 `⇧⌘G`，输入 `~/Applications/AEOMS`。
+2. 将有冲突的 `Extension` 文件夹移到其他位置备份，保留备份直到确认安装成功。遇到陌生的同名文件或链接，请联系维护者。
+3. 重新运行校验过的安装包，再按上方步骤加载扩展。
 
 发行版不包含你之前手动添加的补丁。请保留备份，确认工作台可以正常使用后再处理。
 
@@ -321,6 +313,8 @@ Windows 新向导已通过编译和模拟测试。浏览器实际启动、公司
 
 AEOMS 旁的小版本号显示已安装版本。工作台打开时检查 GitHub，页面保持打开时每小时再查一次。发现新版后，版本号旁会亮起提示。
 
+如果 Mac 仍从「下载」目录加载，请先按 [macOS 安装说明](#macos-安装)迁移。
+
 Windows 和 macOS 用户[授权连接更新助手](#4-在工作台启用一键更新)后，点版本号即可下载新版、验证签名、解压替换原目录并重载。请等当前请假、补卡或审批操作完成后再更新。
 
 也可以从[GitHub 发行页](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases)下载扩展 ZIP，解压覆盖原目录，再到当前浏览器的扩展管理页点「重新加载」。沿用原目录和浏览器配置文件，可以保留已保存的连接设置。
@@ -437,7 +431,7 @@ Windows 和 macOS 用户[授权连接更新助手](#4-在工作台启用一键�
 - **找不到 `python3` 或版本过低**。请先[安装 macOS 版 Python](https://www.python.org/downloads/macos/)，重新打开「终端」后再检查版本。
 - **目录与浏览器显示的扩展 ID 不一致**。按第 2 步用「访达」复制完整路径，再核对同一张卡片上的 ID。请勿直接拖入文件夹，终端可能给空格加上额外的反斜杠。
 
-0.5.19 的独立更新助手会同时注册 Edge 和 Chrome 稳定版。若只为 Edge Beta、Dev 或 Canary 安装，在 `python3` 那一行的末尾分别加上 ` --channel beta`、` --channel dev` 或 ` --channel canary`，保留最后一行的右括号。
+0.5.20 的独立更新助手会同时注册 Edge 和 Chrome 稳定版。若只为 Edge Beta、Dev 或 Canary 安装，在 `python3` 那一行的末尾分别加上 ` --channel beta`、` --channel dev` 或 ` --channel canary`，保留最后一行的右括号。
 
 #### 4. 在工作台启用一键更新
 
@@ -484,7 +478,7 @@ flowchart TD
 1. 请先确认设备符合 [Edge](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/extensionsettings) 和 [Chrome](https://support.google.com/chrome/a/answer/7532015?hl=en) 对商店外扩展自动安装的管理要求。公司电脑也可能未加入域。向导只读取本机的策略，不会修改浏览器策略或关闭安全防护。
 2. 在测试组中，将[配置示例](docs/windows-extension-settings.json)里的 AEOMS 条目合并到目标浏览器的 `ExtensionSettings`，保留其他扩展规则。示例用 `normal_installed` 自动安装，用户可以停用。浏览器策略本身决定分发范围，安装向导中的勾选只控制本机操作。
 3. 检查 `edge://policy` 或 `chrome://policy`。确保策略已生效，能访问[更新清单](https://raw.githubusercontent.com/JiinGalaxy/LarkGaiaAttendnceException/main/releases/update.xml)及其中的 CRX 地址。向导识别 Windows 注册表中该扩展 ID 和项目更新地址相符的 `ExtensionSettings` 条目。只通过云端或其他策略下发时，请先检查扩展是否已启用，以免重复加载。
-4. 确认自动安装的 ID 为 `dbaccgmhojkcancefkckagmhpkgemiod`，可以登录工作台。此 ID 来自发行签名，不适用于解压版。0.5.19 的 CRX 已包含审批记录修复，请勿向受管目录复制旧补丁。
+4. 确认自动安装的 ID 为 `dbaccgmhojkcancefkckagmhpkgemiod`，可以登录工作台。此 ID 来自发行签名，不适用于解压版。0.5.20 的 CRX 已包含审批记录修复，请勿向受管目录复制旧补丁。
 
 ### 维护者发布
 
