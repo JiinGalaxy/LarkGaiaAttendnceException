@@ -16,6 +16,10 @@ from package_release import PROJECT, UPDATE_URL
 CRX_ID = PUBLISHER_KEY_SHA256[:32].translate(HEX_TO_ID)
 
 
+def mac_app_folder(home):
+    return (home or Path.home()).resolve() / 'Applications/AEOMS'
+
+
 def choose_target(root, *, home=None):
     # Reuse a single verified binding so the user's existing browser ID and settings survive.
     targets = set()
@@ -35,8 +39,7 @@ def choose_target(root, *, home=None):
         raise UpdateError('MULTIPLE', '检测到多个已绑定目录，请在原工作台点击版本号更新。')
     if targets:
         return next(iter(targets))
-    # Only the browser's unpacked extension belongs in the user's visible Applications folder.
-    return (home or Path.home()).resolve() / 'Applications/AEOMS/Extension'
+    return mac_app_folder(home) / 'Extension'
 
 
 def setup(root, package, version, *, home=None, selected_root=False, windows_browsers=None):
@@ -136,10 +139,10 @@ def legacy_shortcut(app, extension_id):
     return info.read_bytes() == expected and exe.read_bytes() == script.encode()
 
 
-def mac_shortcut(desktop, extension_id, app):
+def mac_shortcut(folder, extension_id, app):
     # A link keeps the packaged app and its signature intact across installations.
-    shortcut = desktop / 'AEOMS.app'
-    if not desktop.is_dir():
+    shortcut = folder / 'AEOMS.app'
+    if not folder.is_dir():
         return
     if shortcut.is_symlink():
         previous = shortcut.readlink()
@@ -149,7 +152,7 @@ def mac_shortcut(desktop, extension_id, app):
             return
     elif shortcut.exists() and not legacy_shortcut(shortcut, extension_id):
         return
-    with tempfile.TemporaryDirectory(dir=desktop) as temp:
+    with tempfile.TemporaryDirectory(dir=folder) as temp:
         link = Path(temp) / 'AEOMS.app'
         link.symlink_to(app, target_is_directory=True)
         if not shortcut.is_symlink() and shortcut.exists():
@@ -164,9 +167,27 @@ def mac_shortcut(desktop, extension_id, app):
             link.replace(shortcut)
 
 
-def finish_mac_install(target, app):
+def mac_app_entries(home, target, app):
+    folder = mac_app_folder(home)
+    # Never place shortcuts inside a bound extension or follow a redirected parent.
+    if folder.resolve() != folder or folder == target or target in folder.parents:
+        return
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    mac_shortcut(folder, path_id(target), app)
+    # A legacy installation keeps its path-based browser ID and updater registration.
+    entry = folder / 'Extension'
+    if entry != target and not entry.is_symlink() and not entry.exists():
+        entry.symlink_to(target, target_is_directory=True)
+
+
+def finish_mac_install(target, app, *, home=None):
+    home = home or Path.home()
     try:
-        mac_shortcut(Path.home() / 'Desktop', path_id(target), app)
+        mac_app_entries(home, target, app)
+    except OSError:
+        print('未能创建个人应用程序入口，请使用访达选中的扩展目录。', file=sys.stderr)
+    try:
+        mac_shortcut(home / 'Desktop', path_id(target), app)
     except OSError:
         print('未能创建桌面快捷方式，可通过 Edge 或 Chrome 的扩展菜单打开 AEOMS。', file=sys.stderr)
     subprocess.run(['/usr/bin/open', '-R', str(target)], check=False)

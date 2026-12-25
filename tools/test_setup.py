@@ -116,12 +116,49 @@ class SetupTests(unittest.TestCase):
         mac_shortcut(self.home, ext, upgraded)
         self.assertEqual(app.readlink(), upgraded)
 
-    def test_mac_installer_uses_chooser_without_forcing_a_browser(self):
+    def test_mac_reinstall_exposes_original_binding_in_personal_applications(self):
         target = self.bind('原目录')
-        with patch('aeoms_setup.mac_shortcut'), patch('aeoms_setup.subprocess.run') as run:
-            finish_mac_install(target, self.app)
+        folder = self.home / 'Applications/AEOMS'
+        (self.home / 'Desktop').mkdir()
+        self.app.mkdir(parents=True)
+        upgraded = self.root / 'Setup/0.5.19/AEOMS.app'
+        upgraded.mkdir(parents=True)
+        with patch('aeoms_setup.subprocess.run') as run:
+            finish_mac_install(target, self.app, home=self.home)
+            finish_mac_install(target, upgraded, home=self.home)
+        self.assertEqual((folder / 'Extension').readlink(), target)
+        self.assertEqual((folder / 'AEOMS.app').readlink(), upgraded)
+        self.assertEqual((self.home / 'Desktop/AEOMS.app').readlink(), upgraded)
+        self.assertEqual(choose_target(self.root, home=self.home), target)
         self.assertEqual(run.call_args_list[0].args[0], ['/usr/bin/open', '-R', str(target)])
         self.assertEqual(run.call_args_list[1].args[0], ['/usr/bin/open', '-n', str(self.app), '--args', '--setup'])
+
+    def test_mac_fresh_install_keeps_real_extension_next_to_launcher(self):
+        folder = self.home / 'Applications/AEOMS'
+        folder.mkdir(parents=True)
+        target = self.bind('Applications/AEOMS/Extension')
+        self.app.mkdir(parents=True)
+        with patch('aeoms_setup.subprocess.run'):
+            finish_mac_install(target, self.app, home=self.home)
+        self.assertFalse(target.is_symlink())
+        self.assertTrue((target / 'manifest.json').is_file())
+        self.assertEqual((folder / 'AEOMS.app').readlink(), self.app)
+
+    def test_mac_shortcuts_leave_existing_files_and_redirected_folders_alone(self):
+        target = self.bind('原目录')
+        folder = self.home / 'Applications/AEOMS'
+        folder.mkdir(parents=True)
+        (folder / 'Extension').write_text('unrelated')
+        (folder / 'AEOMS.app').mkdir()
+        with patch('aeoms_setup.subprocess.run'):
+            finish_mac_install(target, self.app, home=self.home)
+            self.assertEqual((folder / 'Extension').read_text(), 'unrelated')
+            self.assertFalse((folder / 'AEOMS.app').is_symlink())
+            folder.rename(self.home / 'other')
+            folder.symlink_to(target, target_is_directory=True)
+            finish_mac_install(target, self.app, home=self.home)
+        self.assertFalse((target / 'AEOMS.app').is_symlink())
+        self.assertFalse((target / 'Extension').is_symlink())
 
     @unittest.skipUnless(sys.platform == 'darwin', 'macOS browser selection')
     def test_mac_browser_destinations_and_binding(self):
