@@ -1127,7 +1127,7 @@ table.approval-table tbody tr.approval-holiday-row > td:first-child { box-shadow
 }
 .calendar-slot-records { margin: 0; padding: 0; list-style: none; }
 .calendar-slot-actions:empty { display: none; }
-.calendar-entry, .calendar-leave {
+.calendar-entry, .calendar-leave, .calendar-punch {
   max-inline-size: 100%;
   padding: 1px 4px;
   border: 1px solid var(--border);
@@ -1139,7 +1139,7 @@ table.approval-table tbody tr.approval-holiday-row > td:first-child { box-shadow
   font-size: 11px;
   line-height: 1.4;
 }
-.calendar-slot-actions .button, .calendar-leave {
+.calendar-slot-actions .button, .calendar-leave, .calendar-punch {
   padding: 2px 5px;
   font-size: 11px;
   line-height: 1.4;
@@ -1440,7 +1440,7 @@ dialog::backdrop { background: #060b1aba; }
   #estimate-dialog, #action-dialog, #approval-dialog, #leave-history-dialog, #transfer-settings-dialog, #calendar-batch-dialog { padding: 16px; }
 }
 @media (pointer: coarse) {
-  .button, .workbench-tabs button, .calendar-leave { min-block-size: 44px; }
+  .button, .workbench-tabs button, .calendar-leave, .calendar-punch { min-block-size: 44px; }
   .leave-batch-kind select, #batch-leave-description, #workbench-theme { min-block-size: 44px; }
   #leave-auto-limit { min-block-size: 42px; }
   .approval-toolbar label { display: inline-flex; align-items: center; min-block-size: 44px; }

@@ -266,12 +266,18 @@ export function buildAttendanceCalendar(period, rows, forms = []) {
   return weeks;
 }
 
+export function punchFormsAt(records, date, time, direction = time === '09:00' ? 'arrival' : 'departure') {
+  if (!Array.isArray(records)) return [];
+  return records.filter(form => form?.date === date && form.time === time &&
+    (!form.direction || form.direction === direction));
+}
+
+export function isEffectivePunch(form) {
+  return isPendingLeave(form) || form?.status === 'COMPLETED';
+}
+
 export function punchFormsForRow(row, punchForms) {
-  const times = punchCorrectionTimes(row);
-  if (!times.length || !Array.isArray(punchForms)) return [];
-  return punchForms.filter(form => form?.date === row.date && times.includes(form.time) &&
-    (form.direction === undefined || form.direction === (form.time === '09:00' ? 'arrival' : 'departure')))
-    .sort((left, right) => left.time.localeCompare(right.time));
+  return punchCorrectionTimes(row).flatMap(time => punchFormsAt(punchForms, row.date, time));
 }
 
 export function sortProcessingForms(leaveForms, punchForms) {

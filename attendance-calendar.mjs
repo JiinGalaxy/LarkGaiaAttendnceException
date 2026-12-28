@@ -1,30 +1,30 @@
 import { element } from './progress-card.mjs';
-import { attendanceTime, buildAttendanceCalendar, hasCalendarSlotLeave, isPendingLeave, punchActionTimes, STATUS_LABELS } from './we-time-model.mjs';
+import { attendanceTime, buildAttendanceCalendar, hasCalendarSlotLeave, isPendingLeave, punchActionTimes, sortProcessingForms, STATUS_LABELS } from './we-time-model.mjs';
 
 const morningSlot = { label: '上班', time: '09:00', entriesKey: 'morning', formsKey: 'morningForms' };
 const afternoonSlot = { label: '下班', time: '18:00', entriesKey: 'afternoon', formsKey: 'afternoonForms' };
 
-function leaveState(forms) {
+function documentState(forms, name) {
   if (!forms.length) return null;
-  if (forms.some(isPendingLeave)) return { label: '审核中请假单', tone: 'pending' };
-  if (forms.some(form => form.status === 'COMPLETED')) return { label: '已通过请假单', tone: 'approved' };
+  if (forms.some(isPendingLeave)) return { label: '审核中' + name, tone: 'pending' };
+  if (forms.some(form => form.status === 'COMPLETED')) return { label: '已通过' + name, tone: 'approved' };
   const statuses = new Set(forms.map(form => form.status));
   const [status] = statuses;
-  const label = statuses.size === 1 && STATUS_LABELS[status] ? STATUS_LABELS[status] + '请假单' : '历史请假单';
+  const label = statuses.size === 1 && STATUS_LABELS[status] ? STATUS_LABELS[status] + name : '历史' + name;
   return { label, tone: 'retired' };
 }
 
-function leaveHistoryRow(form) {
+function historyRow(form, punch) {
   const line = element('tr');
-  const date = form.start.slice(0, 10);
-  const isSameDay = form.end.slice(0, 10) === date;
-  const kind = element('td', form.type);
+  const date = punch ? form.date : form.start.slice(0, 10);
+  const isSameDay = !punch && form.end.slice(0, 10) === date;
+  const kind = element('td', punch ? '补卡申请' : form.type);
   const status = STATUS_LABELS[form.status];
   if (status) kind.append(element('span', status, 'status status-' + form.status));
   line.append(
     element('td', date, 'date'),
-    element('td', isSameDay ? form.start.slice(11) : form.start, 'interval'),
-    element('td', isSameDay ? form.end.slice(11) : form.end, 'interval'),
+    element('td', punch ? form.time : isSameDay ? form.start.slice(11) : form.start, 'interval'),
+    element('td', punch ? (form.time === '09:00' ? '上班' : '下班') : isSameDay ? form.end.slice(11) : form.end, 'interval'),
     kind,
     element('td', form.reason || '—'),
     element('td', form.description || '—'),
@@ -32,7 +32,7 @@ function leaveHistoryRow(form) {
   return line;
 }
 
-export function createAttendanceCalendar({ selectRow, anomalyTime, createPunchAction, createSlotLeaveAction, createFutureLeaveAction }) {
+export function createAttendanceCalendar({ selectRow, anomalyTime, createPunchAction, createSlotLeaveAction, createFutureLeaveAction, punchSlotState }) {
   const rows = document.getElementById('calendar-rows');
   const calendarScroll = document.getElementById('calendar-scroll');
   const weekdayAxis = document.getElementById('calendar-weekday-axis');
@@ -51,14 +51,21 @@ export function createAttendanceCalendar({ selectRow, anomalyTime, createPunchAc
     if (height) rows.style.setProperty('--calendar-slot-content-size', `${height}px`);
   }) : null;
 
-  function leaveHistoryButton(date, slot, forms, { label, tone }) {
-    const button = element('button', label, 'button compact calendar-leave calendar-leave-' + tone);
+  function historyButton(date, slot, forms, time) {
+    const punch = Boolean(time);
+    const name = punch ? '补卡' : '请假单';
+    const state = documentState(forms, name);
+    const label = punch ? state.label + ' ' + time : state.label;
+    const kind = punch ? 'calendar-punch' : 'calendar-leave';
+    const button = element('button', label, `button compact ${kind} calendar-leave-${state.tone}`);
     button.type = 'button';
     button.setAttribute('aria-label', `${date} ${slot} ${label}，${forms.length} 张`);
     button.setAttribute('aria-haspopup', 'dialog');
     button.addEventListener('click', () => {
-      title.textContent = `${date} ${slot}的请假单`;
-      historyRows.replaceChildren(...forms.map(leaveHistoryRow));
+      title.textContent = `${date} ${slot}的${punch ? '补卡申请' : name}`;
+      const labels = punch ? ['补卡时间', '方向', '单据'] : ['开始时间', '结束时间', '假别'];
+      labels.forEach((value, index) => { document.getElementById('history-column-' + index).textContent = value; });
+      historyRows.replaceChildren(...forms.map(form => historyRow(form, punch)));
       dialog.showModal();
     });
     return button;
@@ -84,7 +91,7 @@ export function createAttendanceCalendar({ selectRow, anomalyTime, createPunchAc
     return item;
   }
 
-  function clockSlot(day, slot, { forms, tabId, shift, fullShiftCovered }) {
+  function clockSlot(day, slot, { forms, tabId, shift, fullShiftCovered, punches }) {
     const { label, time } = slot;
     const entries = day[slot.entriesKey];
     const slotForms = day[slot.formsKey];
@@ -100,11 +107,11 @@ export function createAttendanceCalendar({ selectRow, anomalyTime, createPunchAc
     }
     section.append(heading);
     const content = element('div', '', 'calendar-slot-content');
-    const history = leaveState(slotForms);
-    const activeLeave = history && history.tone !== 'retired';
-    const canApply = day.inPeriod && entries.length > 0 && !activeLeave &&
-      (!shift || (slot === morningSlot && !fullShiftCovered));
-    const eligiblePunch = day.inPeriod && !activeLeave && entries.find(row => punchActionTimes(row, forms).includes(time));
+    const punch = punches[time];
+    const activeLeave = slotForms.some(form => isPendingLeave(form) || form.status === 'COMPLETED');
+    const available = day.inPeriod && entries.length > 0 && !activeLeave && !punch?.blocked;
+    const canApply = available && (!shift || (slot === morningSlot && !fullShiftCovered));
+    const eligiblePunch = available && entries.find(row => punchActionTimes(row, forms).includes(time));
     const actions = element('div', '', 'calendar-slot-actions');
     if (canApply) actions.append(shift
       ? createSlotLeaveAction(day.date, time, [shift], tabId, { fullShift: true })
@@ -112,9 +119,16 @@ export function createAttendanceCalendar({ selectRow, anomalyTime, createPunchAc
     if (eligiblePunch) actions.append(createPunchAction(eligiblePunch, time, tabId, '补卡', { calendarSlot: true }));
     const calendarSlot = canApply ? { date: day.date, time, fullShift: Boolean(shift) } : null;
     const children = entries.map(row => entry(row, !shift || shift === row ? calendarSlot : null, scheduledPunch));
-    if (history) {
+    const punchHistory = punch?.forms ?? [];
+    const warning = entries.length && punch?.blocked && !punch.active;
+    if (slotForms.length || punchHistory.length || warning) {
       const records = element('div', '', 'calendar-slot-records');
-      records.append(leaveHistoryButton(day.date, label, slotForms, history));
+      if (punchHistory.length) {
+        const ordered = sortProcessingForms([], punchHistory).map(({ form }) => form);
+        records.append(historyButton(day.date, label, ordered, time));
+      }
+      if (slotForms.length) records.append(historyButton(day.date, label, slotForms));
+      if (warning) records.append(element('span', punch.label, 'muted punch-read-warning'));
       children.push(records);
     }
     if (canApply || eligiblePunch) children.push(actions);
@@ -142,8 +156,13 @@ export function createAttendanceCalendar({ selectRow, anomalyTime, createPunchAc
       heading.append(createFutureLeaveAction(day.date, options.tabId));
     }
     const shift = day.afternoon.some(row => row.pairedDeparture) ? day.morning.find(row => row.shiftLeave) : undefined;
-    const fullShiftCovered = shift && hasCalendarSlotLeave({ date: day.date, time: morningSlot.time }, options.forms, shift.shiftLeave);
-    const slotOptions = { ...options, shift, fullShiftCovered };
+    const punches = {};
+    if (day.inPeriod && punchSlotState && (day.morning.length || day.afternoon.length)) {
+      for (const { time } of [morningSlot, afternoonSlot]) punches[time] = punchSlotState(options.tabId, day.date, time);
+    }
+    const fullShiftCovered = shift && (Object.values(punches).some(state => state.blocked) ||
+      hasCalendarSlotLeave({ date: day.date, time: morningSlot.time }, options.forms, shift.shiftLeave));
+    const slotOptions = { ...options, shift, fullShiftCovered, punches };
     if (day.unclassified.length) {
       const unclassified = element('details', '', 'calendar-unclassified');
       const summary = element('summary', '待核对');

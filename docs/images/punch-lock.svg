@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 352" width="880" height="352" role="img" aria-labelledby="title desc">
+  <title id="title">同一时段的补卡和请假单</title>
+  <desc id="desc">上班补卡正在审核，原请假单已撤销。上班格没有重复操作入口，下班早退仍可以独立处理。</desc>
+  <style>
+    text {font:16px system-ui,sans-serif; fill:#f4f4f4}
+    .head {font-size:19px;font-weight:650}
+    .small {font-size:14px;fill:#bdbdbd}
+    .date {font-size:24px;font-weight:700}
+    .anomaly {fill:#ffbf64}
+    .pending {fill:#aad4ff;font-size:14px;font-weight:600}
+  </style>
+  <rect width="880" height="352" rx="12" fill="#151515"/>
+  <rect x="24" y="20" width="320" height="312" rx="9" fill="#232323" stroke="#484848"/>
+  <path d="M25 65V29Q25 21 33 21H335Q343 21 343 29V65Z" fill="#303030"/>
+  <text x="42" y="51" class="date">24</text>
+  <text x="90" y="49" class="small">周四</text>
+  <text x="42" y="94" class="small">上班</text>
+  <text x="42" y="125" class="anomaly">迟到</text>
+  <text x="102" y="125" class="small">09:00–09:20</text>
+  <rect x="42" y="143" width="140" height="30" rx="4" fill="#21374f" stroke="#527da7"/>
+  <text x="51" y="163" class="pending">审核中补卡 09:00</text>
+  <rect x="191" y="143" width="118" height="30" rx="4" fill="#1c1c1c" stroke="#535353"/>
+  <text x="208" y="163" class="small">已撤销请假单</text>
+  <path d="M24 196H344" stroke="#444"/>
+  <text x="42" y="224" class="small">下班</text>
+  <rect x="42" y="243" width="16" height="16" rx="3" fill="none" stroke="#888"/>
+  <text x="70" y="257" class="anomaly">早退</text>
+  <text x="125" y="257" class="small">17:50–18:00</text>
+  <g fill="#303030" stroke="#5b5b5b">
+    <rect x="42" y="278" width="56" height="31" rx="4"/>
+    <rect x="107" y="278" width="110" height="31" rx="4"/>
+  </g>
+  <text x="54" y="299">请假</text>
+  <text x="119" y="299">补卡 18:00</text>
+  <text x="382" y="95" class="head">上班补卡仍在审核</text>
+  <text x="382" y="128">点蓝色标签查补卡，点灰色标签查已撤销的请假单。</text>
+  <text x="382" y="161" class="small">该时段不能再次补卡、请假或加入批量申请。</text>
+  <text x="382" y="240" class="head">下班异常可以独立处理</text>
+  <text x="382" y="274">可以单独请假、补卡，也可以勾选后批量请假。</text>
+</svg>

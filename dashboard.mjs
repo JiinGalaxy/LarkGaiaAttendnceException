@@ -20,7 +20,7 @@ import {
   buildAttendanceRows, findLeaveConflicts, hasCalendarSlotException, hasCalendarSlotLeave, hasPendingLeaveForPunch, leaveDescription,
   attendanceTime, calendarPagePeriod, defaultLateTransferLimit, lateTransferLimits, planCalendarLeavePeriod, planFutureLeave,
   planLateTransfers, planLeavePeriod,
-  punchActionTimes, punchCorrectionTimes, punchFormsForRow, sortProcessingForms, STATUS_LABELS,
+  punchActionTimes, punchCorrectionTimes, punchFormsAt, punchFormsForRow, isEffectivePunch, sortProcessingForms, STATUS_LABELS,
 } from './we-time-model.mjs';
 import { createApprovalPanel } from './approval-panel.mjs';
 import { mountTransferSettings, readTransferRules, reviewTransferReasons } from './transfer-reasons.mjs';
@@ -370,16 +370,17 @@ function processingCell(row, punches, punchIncomplete, { loading, failed = false
   return cell;
 }
 
-function applyCell(row, tabId, forms) {
+function applyCell(row, tabId, forms, conflict) {
   const cell = element('td', '', 'row-actions');
-  const apply = row.canApply
+  const canApply = row.canApply && !conflict;
+  const apply = canApply
     ? button('请假', 'secondary compact', () => review({ operation: 'apply', row }))
     : button('请假', 'secondary compact');
-  if (!row.canApply) {
+  if (!canApply) {
     apply.disabled = true;
     const hasActiveLeave = row.forms.some(form => form.status !== 'CANCEL' && form.status !== 'REJECT');
-    const reason = hasActiveLeave ? '已有匹配的请假单'
-      : row.pairedDeparture ? '整班请假见上班缺卡行' : '异常时段待核对';
+    const reason = conflict || (hasActiveLeave ? '已有匹配的请假单'
+      : row.pairedDeparture ? '整班请假见上班缺卡行' : '异常时段待核对');
     apply.title = reason;
     apply.setAttribute('aria-label', '请假不可用，' + reason);
     cell.append(apply, element('span', reason, 'muted'));
@@ -393,9 +394,9 @@ function applyCell(row, tabId, forms) {
 function createPunchAction(row, time, tabId, label = '打卡异常申请', { calendarSlot = false } = {}) {
   const action = button(`${label} ${time}`, 'secondary compact punch-correction-action',
     () => review({ operation: 'punch', row, time, tabId, calendarSlot: calendarSlot ? { date: row.date, time } : undefined }));
-  const outcome = punchOutcomes.get(punchKey(tabId, row.date, time));
-  if (outcome) {
-    action.textContent = `${outcome.label} ${time}`;
+  const { blocked, label: stateLabel } = punchSlotState(tabId, row.date, time);
+  if (blocked) {
+    action.textContent = `${stateLabel} ${time}`;
     action.dataset.punchLocked = 'true';
     action.disabled = true;
   }
@@ -428,10 +429,35 @@ function recentPunchWrite(key, change) {
   }
 }
 
-function matchingPunch(records, date, time, direction = time === '09:00' ? 'arrival' : 'departure') {
-  return records.filter(form => form.date === date && form.time === time &&
-    (!form.direction || form.direction === direction) &&
-    ['ACTIVE', 'COMPLETING', 'COMPLETED'].includes(form.status));
+function matchingPunch(records, date, time, direction) {
+  return punchFormsAt(records, date, time, direction).filter(isEffectivePunch);
+}
+
+// All workbench views and write preflights use the same official slot, including
+// history hidden behind the list's expand button. A local receipt can precede it.
+function punchSlotState(tabId, date, time, direction) {
+  const view = punchRecordView.tabId === tabId ? punchRecordView : null;
+  const forms = punchFormsAt(view?.byDate.get(date), date, time, direction);
+  const active = forms.find(isEffectivePunch);
+  const key = punchKey(tabId, date, time);
+  const outcome = punchOutcomes.get(key);
+  const waiting = !active && (outcome || recentPunchWrite(key));
+  const incomplete = !view?.completeDates.has(date);
+  const blocked = Boolean(active || waiting || incomplete);
+  const label = outcome?.label || (active ? '补卡' + statusLabel(active.status)
+    : waiting ? '等待补卡回执' : incomplete ? '补卡记录未读齐' : '');
+  return { forms, active, blocked, label };
+}
+
+function correctionConflict(tabId, row, slot) {
+  const date = slot?.date ?? row.date;
+  const times = row?.shiftLeave || slot?.fullShift ? ['09:00', '18:00']
+    : slot ? [slot.time] : punchCorrectionTimes(row);
+  for (const time of times) {
+    const state = punchSlotState(tabId, date, time);
+    if (state.blocked) return state.active ? '已有审核中或已通过的补卡申请' : state.label;
+  }
+  return '';
 }
 
 async function readPunchRecords(source, date, deadline, { includeLeaveForms = false } = {}) {
@@ -454,13 +480,24 @@ function storePunchRecordView(tabId, result) {
     byDate.set(form.date, forms);
   }
   const dates = new Set(result.exceptions.map(exception => exception.date));
-  const completeDates = result.punchComplete === true ? dates
+  const completeDates = !Array.isArray(result.punchForms) ? new Set() : result.punchComplete === true ? dates
     : new Set(Array.isArray(result.punchCompleteDates) ? result.punchCompleteDates : []);
   if (punchRecordView.tabId === tabId) {
     for (const date of dates) {
       if (completeDates.has(date)) continue;
       const previous = punchRecordView.byDate.get(date) ?? [];
       if (previous.length) byDate.set(date, mergePunchRecords(previous, byDate.get(date) ?? []));
+    }
+  }
+  // Once a fresh complete read supersedes a verified receipt, the official
+  // status wins. In particular cancellation must restore the slot's actions.
+  for (const date of completeDates) {
+    for (const time of ['09:00', '18:00']) {
+      const key = punchKey(tabId, date, time);
+      const outcome = punchOutcomes.get(key);
+      if (!outcome) continue;
+      if (matchingPunch(byDate.get(date), date, time).length) recentPunchWrite(key, 'clear');
+      if (outcome.confirmed || !outcome.prior || !recentPunchWrite(key)) punchOutcomes.delete(key);
     }
   }
   punchRecordView = { tabId, byDate, completeDates };
@@ -767,11 +804,11 @@ function syncLeaveSelection() {
   ui.batchCount.textContent = `已选 ${count} 条异常`;
 }
 
-function selectRow(row, { showShiftLeave = true } = {}) {
+function selectRow(row, { showShiftLeave = true, conflict = '' } = {}) {
   const checkbox = element('input', '', 'leave-select-row');
   checkbox.type = 'checkbox';
   checkbox.value = row.id;
-  checkbox.dataset.eligible = String(row.canApply && row.date <= attendanceTime().slice(0, 10));
+  checkbox.dataset.eligible = String(row.canApply && !conflict && row.date <= attendanceTime().slice(0, 10));
   const time = row.shiftLeave
     ? showShiftLeave ? `拟请假 ${displayInterval(row.shiftLeave.start, row.shiftLeave.end, row.date)}` : '整班'
     : displayInterval(row.start, row.end, row.date);
@@ -844,13 +881,14 @@ function showResults(snapshot, tabId, { loading, failed } = {}) {
     attendanceSnapshot = snapshot;
     requiresRefresh = false;
   }
-  const eligible = new Set(rows.filter(row => row.canApply).map(row => row.id));
-  for (const id of selectedRows) if (!eligible.has(id)) selectedRows.delete(id);
+  const eligible = new Set();
   const punchRead = !loading && punchRecordView.tabId === tabId ? punchRecordView : null;
   const tableRows = rows.map((row, index) => {
     const line = element('tr', '');
     const selection = element('td', '', 'attendance-selection');
-    selection.append(selectRow(row));
+    const conflict = loading ? '' : correctionConflict(tabId, row);
+    if (row.canApply && !conflict) eligible.add(row.id);
+    selection.append(selectRow(row, { conflict }));
     const punches = punchFormsForRow(row, punchRead?.byDate.get(row.date) ?? []);
     const punchIncomplete = punchCorrectionTimes(row).length > 0 && !punchRead?.completeDates.has(row.date);
     line.append(
@@ -859,11 +897,12 @@ function showResults(snapshot, tabId, { loading, failed } = {}) {
       element('td', anomalyTime(row), 'interval'),
       element('td', row.types.join('、')),
       processingCell(row, punches, punchIncomplete, { loading, failed, historyId: `processing-history-${index}` }),
-      applyCell(row, tabId, forms),
+      applyCell(row, tabId, forms, conflict),
     );
     return line;
   });
 
+  for (const id of selectedRows) if (!eligible.has(id)) selectedRows.delete(id);
   closeDocumentInspector();
   ui.rows.replaceChildren(...tableRows);
   renderCalendar(snapshot, tabId);
@@ -1226,7 +1265,9 @@ function review(command) {
   const slot = command.calendarSlot;
   if (slot && (!calendarSlotInPeriod(slot, attendanceSnapshot?.result.period) ||
       calendarLeaveBlocked(slot, command.row, attendanceSnapshot.result.forms))) return;
-  if (isPunch && !punchActionTimes(command.row, attendanceSnapshot?.result.forms).includes(command.time)) return;
+  if (isPunch && (!punchActionTimes(command.row, attendanceSnapshot?.result.forms).includes(command.time) ||
+      punchSlotState(snapshotTabId, command.row.date, command.time).blocked)) return;
+  if (isApply && !future && correctionConflict(snapshotTabId, command.row, slot)) return;
   pending = command;
   ui.actionForm.reset();
   const manualTime = Boolean(slot && !command.row);
@@ -1755,8 +1796,8 @@ async function submitLeaveBatch(batch) {
   const { tabId, period, kind } = batch;
   const source = await findSource(tabId);
   if (source?.id !== tabId) throw new Error('原 WE-Time 标签页已关闭或切换，请重新连接。');
-  const options = batch.automatic ? { refreshForms: true, includePunches: true }
-    : batch.entries.some(entry => entry.calendarSlot || entry.future) ? { refreshForms: true } : undefined;
+  const options = batch.entries.every(entry => entry.future) ? { refreshForms: true }
+    : { refreshForms: true, includePunches: true };
   const snapshot = await readAttendanceSnapshot(source, period, options);
   batch.before = snapshot;
   const acceptedPeriods = [];
@@ -1768,7 +1809,8 @@ async function submitLeaveBatch(batch) {
     renderLeaveBatch(batch, heading);
     let mayHaveSubmitted = false;
     try {
-      const correction = batch.automatic && arrivalCorrectionConflict(entry.row);
+      const correction = batch.automatic ? arrivalCorrectionConflict(entry.row)
+        : !entry.future && correctionConflict(tabId, entry.row, entry.calendarSlot);
       if (correction) {
         entry.state = 'skipped';
         entry.message = `已跳过，${correction}。`;
@@ -1893,9 +1935,9 @@ function arrivalCorrectionConflict(row) {
     return '补卡记录未读齐，请刷新核对';
   }
   const time = row.start.slice(11);
-  const records = punchRecordView.byDate.get(row.date) ?? [];
-  if (matchingPunch(records, row.date, time, 'arrival').length) return '上班补卡正在审核或已通过';
-  if (recentPunchWrite(punchKey(snapshotTabId, row.date, time))) return '正在等待上班补卡回执';
+  const state = punchSlotState(snapshotTabId, row.date, time, 'arrival');
+  if (state.active) return '上班补卡正在审核或已通过';
+  if (state.blocked) return '正在等待上班补卡回执';
   return '';
 }
 
@@ -2127,7 +2169,9 @@ const approval = createApprovalPanel({
   findCurrentSource, isBusy: () => busy, setBusy, onConnected, onConnectNeeded: showConnect,
   canContinue: () => activeView === 'approval' && awaitingLogin === null && document.hasFocus(),
 });
-const calendar = createAttendanceCalendar({ selectRow, anomalyTime, createPunchAction, createSlotLeaveAction, createFutureLeaveAction });
+const calendar = createAttendanceCalendar({
+  selectRow, anomalyTime, createPunchAction, createSlotLeaveAction, createFutureLeaveAction, punchSlotState,
+});
 
 function refreshCurrent() {
   return activeView === 'approval' ? approval.refresh() : refresh();

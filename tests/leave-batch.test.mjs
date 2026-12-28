@@ -445,7 +445,7 @@ async function workbench(t, {
         if (func.name === 'checkWeTimeLogin') return [{ result: authenticatedTabs.has(target.tabId) }];
         if (func.name === 'readWeTimePage') {
           readOptions.push(args[0]);
-          if (!args[0] && leavePreflight) await leavePreflight.promise;
+          if (leavePreflight && args[0]?.includePunches && args[0]?.refreshForms) await leavePreflight.promise;
           if (args[0]?.punchOnly === true) {
             return [{ result: {
               punchForms: structuredClone(punchForms.filter(form => form.date === args[0].punchDate &&
@@ -660,6 +660,7 @@ async function workbench(t, {
       workbenchUnfocused = unfocused;
     },
     addOfficialPunchForm: form => punchForms.push(structuredClone(form)),
+    retirePunch(id) { punchForms.find(form => form.id === id).status = 'CANCEL'; },
     hidePunchesOnPartialRead() { displayPunches = false; punchLookupComplete = false; },
     async runRecheck() {
       const [timer] = rechecks;
@@ -774,7 +775,7 @@ test('attendance refresh displays verified stages while the detail read is still
   }
 
   assert.deepEqual(rows.querySelectorAll('.status').map(node => node.textContent), ['审核中', '审核中']);
-  assert.equal(rows.querySelectorAll('.leave-select-row').filter(box => !box.disabled).length, 1);
+  assert.equal(rows.querySelectorAll('.leave-select-row').filter(box => !box.disabled).length, 0);
   await entry.sendAttendanceProgress({ ...event, data: { period, exceptions: [] } });
   assert.equal(rows.children.length, 2);
   assert.deepEqual(entry.focusChanges, []);
@@ -1358,7 +1359,7 @@ test('document details show the exact matched leave note and close on refresh', 
 
 test('confirming one leave submits and verifies it in the background', async t => {
   const entry = await workbench(t, { sourceWindowId: 2,
-    initialPunchForms: [{ id: 'existing-punch', date: newer, time: '09:00', status: 'COMPLETED' }],
+    initialPunchForms: [{ id: 'existing-punch', date: older, time: '09:00', status: 'COMPLETED' }],
   });
   await entry.whenIdle();
   const action = entry.byId('rows').querySelectorAll('button').find(button => button.textContent === '请假');
@@ -1635,20 +1636,16 @@ test('automatically retries an exception-list refresh that failed after a confir
   assert.equal(entry.punchCorrections.length, 1);
 });
 
-test('a matching in-flight correction blocks a second submission', async t => {
-  const entry = await workbench(t, {
-    exceptionRows: missedPunchRows, attendancePeriod: decemberPeriod,
-    initialPunchForms: [{
-      id: 'existing', date: missedPunchDates[0], time: '18:00', status: 'ACTIVE', reason: '其他', description: '下班漏刷',
-    }],
-  });
+test('a matching in-flight correction blocks a second submission even when it arrives after preview', async t => {
+  const entry = await workbench(t, { exceptionRows: missedPunchRows, attendancePeriod: decemberPeriod });
   await entry.whenIdle();
   const action = entry.byId('rows').querySelectorAll('button').find(button => button.textContent === '打卡异常申请 18:00');
   await action.click();
+  entry.addOfficialPunchForm({ id: 'existing', date: missedPunchDates[0], time: '18:00', status: 'ACTIVE' });
   await entry.byId('action-form').dispatch('submit');
   assert.equal(entry.punchCorrections.length, 0);
   assert.match(entry.byId('notice').textContent, /已有补卡申请/);
-  assert.deepEqual(entry.byId('rows').querySelectorAll('.form-note').map(node => node.textContent), ['原因「其他」', '下班漏刷']);
+  assert.equal(entry.byId('rows').querySelectorAll('.status')[0].textContent, '审核中');
 });
 
 test('a recently dispatched correction is held across workbench pages while official records catch up', async t => {
@@ -1657,11 +1654,14 @@ test('a recently dispatched correction is held across workbench pages while offi
     punchWriteHolds: { [`2 ${missedPunchDates[0]} 18:00`]: Date.now() + 10_000 },
   });
   await entry.whenIdle();
-  const action = entry.byId('rows').querySelectorAll('button').find(button => button.textContent === '打卡异常申请 18:00');
+  const locked = entry.byId('rows').children.filter(row => row.children[1].textContent === missedPunchDates[0]);
+  const [action] = locked.flatMap(row => row.querySelectorAll('.punch-correction-action')).filter(button => button.textContent.includes('18:00'));
+  assert.equal(action.disabled, true);
+  assert.match(action.textContent, /等待补卡回执/);
+  assert.ok(locked.every(row => row.querySelectorAll('.leave-select-row')[0].disabled));
   await action.click();
-  await entry.byId('action-form').dispatch('submit');
+  assert.equal(entry.byId('action-dialog').open, false);
   assert.equal(entry.punchCorrections.length, 0);
-  assert.match(entry.byId('action-help').textContent, /等待 WE-Time 更新记录/);
 });
 
 test('checks a delayed punch record again in the background without sending another application', async t => {
@@ -2993,4 +2993,124 @@ test('all defaults can be removed and empty or unreadable rules require manual r
     await byId('calendar-batch-cancel').click();
   }
   assert.deepEqual(entry.apiRequests, []);
+});
+
+test('a live punch and withdrawn leave coexist without reopening either action in the calendar or list', async t => {
+  const date = '2026-12-24';
+  const entry = await workbench(t, {
+    savedTheme: 'minimal', attendanceApi: true, attendancePeriod: decemberPeriod,
+    exceptionRows: [
+      { id: 'late', date, type: '迟到旷工(分钟)', expected: '09:00', actual: '11:17' },
+      { id: 'early', date, type: '早退(次)', expected: '18:00', actual: '17:45' },
+    ],
+    initialForms: [{ ...existingLeave, status: 'CANCEL', start: date + ' 09:00', end: date + ' 11:30' }],
+    initialPunchForms: [
+      { id: 'withdrawn', date, time: '09:00', status: 'CANCEL' },
+      { id: 'live', date, time: '09:00', status: 'ACTIVE', reason: '其他', description: '漏打卡补卡' },
+      { id: 'gone', date, time: '18:00', status: 'REJECT' },
+    ],
+  });
+  await entry.whenIdle();
+  const { byId } = entry;
+  const day = byId('calendar-rows').children.flatMap(week => week.children).find(cell => cell.dataset.date === date);
+  const [arrival, departure] = day.querySelectorAll('.calendar-slot');
+  assert.equal(arrival.querySelectorAll('.calendar-leave-retired').length, 1);
+  const [badge] = arrival.querySelectorAll('.calendar-punch');
+  assert.match(badge.textContent, /审核中补卡.*09:00/);
+  await badge.click();
+  assert.equal(byId('leave-history-rows').children.length, 2);
+  assert.ok(byId('leave-history-rows').children.some(row => row.children[5].textContent === '漏打卡补卡'));
+  await byId('leave-history-close').click();
+  assert.equal(arrival.querySelectorAll('.calendar-apply-action').length, 0);
+  assert.equal(arrival.querySelectorAll('.punch-correction-action').length, 0);
+  assert.equal(arrival.querySelectorAll('.leave-select-row').length, 0);
+  assert.equal(departure.querySelectorAll('.calendar-apply-action').length, 1);
+  assert.equal(departure.querySelectorAll('.punch-correction-action').length, 1);
+  const listRow = byId('rows').children.find(row => row.children[2].textContent.includes('11:17'));
+  assert.ok(listRow.children[5].querySelectorAll('button').every(action => action.disabled));
+  assert.equal(listRow.querySelectorAll('.leave-select-row')[0].disabled, true);
+  await byId('calendar-leave-select-all').click();
+  assert.equal(byId('leave-batch-count').textContent, '已选 1 条异常');
+  assert.equal(departure.querySelectorAll('.leave-select-row')[0].checked, true);
+  assert.deepEqual(entry.requests, []);
+});
+
+test('manual batch rechecks punches and skips only the newly covered row', async t => {
+  const entry = await workbench(t, { attendanceApi: true, leaveApi: 'accepted', savedTheme: 'bridge' });
+  await entry.selectBatch('transfer');
+  entry.addOfficialPunchForm({ id: 'arrived', date: newer, time: '09:00', status: 'COMPLETING' });
+  await entry.submitBatch();
+  assert.deepEqual(entry.apiRequests.map(request => request.row.date), [older]);
+  assert.match(entry.byId('leave-queue-status').textContent, /已跳过 1/);
+  assert.equal(entry.byId('rows').querySelectorAll('.leave-select-row')[0].disabled, true);
+});
+
+test('a completed departure correction prevents a whole-shift leave without blocking the other punch', async t => {
+  const date = missedPunchDates[0];
+  const entry = await workbench(t, { savedTheme: 'minimal', attendancePeriod: decemberPeriod,
+    exceptionRows: missedPunchRows.filter(row => row.date === date),
+    initialPunchForms: [{ id: 'evening', date, time: '18:00', status: 'COMPLETED' }],
+  });
+  await entry.whenIdle();
+  const { byId } = entry;
+  assert.equal(byId('calendar-rows').querySelectorAll('.calendar-apply-action').length, 0);
+  assert.equal(byId('calendar-leave-select-all').disabled, true);
+  assert.equal(byId('rows').querySelectorAll('.leave-select-row').every(box => box.disabled), true);
+  assert.deepEqual(byId('calendar-rows').querySelectorAll('.punch-correction-action').map(node => node.textContent), ['补卡 09:00']);
+  assert.match(byId('calendar-rows').querySelectorAll('.calendar-punch')[0].textContent, /已通过补卡.*18:00/);
+});
+
+test('an existing punch found at manual slot confirmation stops leave before dispatch', async t => {
+  const date = missedPunchDates[0];
+  const entry = await workbench(t, { savedTheme: 'minimal', attendancePeriod: decemberPeriod,
+    exceptionRows: [missedPunchRows[0]], leaveApi: 'accepted' });
+  await entry.whenIdle();
+  const { byId } = entry;
+  await byId('calendar-rows').querySelectorAll('.calendar-apply-action')[0].click();
+  byId('calendar-leave-start').value = '09:00';
+  byId('calendar-leave-end').value = '10:00';
+  await byId('calendar-leave-end').dispatch('input');
+  entry.addOfficialPunchForm({ id: 'new', date, time: '09:00', status: 'ACTIVE' });
+  await byId('action-form').dispatch('submit');
+  assert.deepEqual(entry.apiRequests, []);
+  assert.deepEqual(entry.requests, []);
+  assert.equal(byId('calendar-rows').querySelectorAll('.calendar-apply-action').length, 0);
+  assert.match(leaveNotes(entry), /已跳过.*补卡申请/);
+});
+
+test('an official refresh removes stale selections and cancellation restores the affected slot', async t => {
+  const entry = await workbench(t, { savedTheme: 'minimal', exceptionRows: [exceptions[0]] });
+  await entry.whenIdle();
+  const { byId } = entry;
+  await byId('calendar-leave-select-all').click();
+  assert.equal(byId('leave-batch-count').textContent, '已选 1 条异常');
+  entry.addOfficialPunchForm({ id: 'arrival', date: newer, time: '09:00', status: 'COMPLETED' });
+  await byId('refresh').click();
+  assert.equal(byId('leave-batch-count').textContent, '已选 0 条异常');
+  assert.equal(byId('calendar-leave-select-all').disabled, true);
+  assert.equal(byId('rows').querySelectorAll('.leave-select-row')[0].disabled, true);
+  await byId('leave-auto-start').click();
+  assert.equal(byId('calendar-batch-dialog').open, false);
+  entry.retirePunch('arrival');
+  await byId('refresh').click();
+  assert.match(byId('calendar-rows').querySelectorAll('.calendar-punch')[0].textContent, /已撤销补卡/);
+  assert.equal(byId('calendar-leave-select-all').disabled, false);
+  assert.equal(byId('calendar-rows').querySelectorAll('.calendar-apply-action').length, 1);
+  assert.equal(byId('calendar-rows').querySelectorAll('.punch-correction-action')[0].disabled, false);
+  assert.equal(byId('rows').querySelectorAll('.leave-select-row')[0].checked, false);
+});
+
+test('single list leave fails closed if the punch recheck becomes incomplete after preview', async t => {
+  const entry = await workbench(t, { savedTheme: 'bridge', exceptionRows: [exceptions[0]], leaveApi: 'accepted' });
+  await entry.whenIdle();
+  const { byId } = entry;
+  await byId('rows').querySelectorAll('button').find(button => button.textContent === '请假').click();
+  assert.equal(byId('action-dialog').open, true);
+  entry.hidePunchesOnPartialRead();
+  await byId('action-form').dispatch('submit');
+  assert.match(byId('notice').textContent, /补卡记录未读齐/);
+  assert.deepEqual(entry.apiRequests, []);
+  assert.deepEqual(entry.requests, []);
+  assert.equal(byId('rows').querySelectorAll('.leave-select-row')[0].disabled, true);
+  assert.equal(byId('calendar-rows').querySelectorAll('.calendar-apply-action').length, 0);
 });
