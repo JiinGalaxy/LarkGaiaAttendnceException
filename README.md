@@ -4,38 +4,39 @@
 
 AEOMS 是一款浏览器扩展，用于处理 WE-Time 考勤异常、请假、补卡和审批。扩展复用飞书官方登录，不索取密码。接口不可用时，会通过已登录的 WE-Time 标签页核对或补齐。请先确认你的组织允许安装第三方扩展。
 
-## 本次更新（beta 0.5.21）
+## 本次更新（beta 0.5.22）
 
 [下载与安装](#安装与连接) · [Windows 安装](#windows-安装) · [macOS 安装](#macos-安装) · [ZIP 备用安装](#zip-备用安装) · [在浏览器中加载扩展](#在浏览器中加载扩展) · [设置一键更新](#4-在工作台启用一键更新)
 
-- Mac 用户点击工作台版本号时，插件会检查扩展的加载位置。在个人「应用程序」内直接更新，在其他目录时打开[一次性迁移向导](#mac-旧版迁移)。如果旧助手无法识别位置，只需核对一次。
-- 用过一体化安装包的 Mac 可以下载[轻量迁移工具][mac-migrate]，复用原有运行环境。迁移保留原文件，等新目录可用后再清理「下载」。
+- 「异常处理」新增[提前请假](#提前请假)。没有考勤异常也能申请调休或年假，起止时间可以跨天、跨月。
+- 在「极简」日历中，点未来日期旁的「请假」就能带入当天日期。「全选未处理」和「一键调休」仍只处理考勤异常。
+- 提交前会复查「我的表单」。如果所选时段与审核中或已通过的请假单重叠，工作台会提示并停止提交。
 
 ## 安装与连接
 
 如果公司已部署 AEOMS，请先到浏览器的扩展列表查看，避免重复安装。自行安装时，从下表选择一个下载包。固德威员工可直接用自己的飞书账号登录，无需填写企业代码和飞书应用 ID。
 
-| 安装方式 | 下载 0.5.21 | 更新助手 |
+| 安装方式 | 下载 0.5.22 | 更新助手 |
 | --- | --- | --- |
 | [Windows x64](#windows-安装) | [AEOMS-Setup.exe][windows-setup] | 已包含，支持 Edge 和 Chrome |
 | [macOS（Apple 芯片和 Intel）](#macos-安装) | [AEOMS-Setup.pkg][mac-setup] | 已包含，支持 Edge 和 Chrome |
 | [ZIP 备用安装（两个系统通用）](#zip-备用安装) | [LarkGaiaAttendnceException.zip][extension-zip] | 可手动更新，按需另装助手 |
 
-[windows-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.21/AEOMS-Setup.exe
+[windows-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.22/AEOMS-Setup.exe
 [history-patch]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.17/AEOMS-0.5.17-history-fix.zip
-[mac-migrate]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.21/AEOMS-Migrate.pkg
-[mac-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.21/AEOMS-Setup.pkg
-[extension-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.21/LarkGaiaAttendnceException.zip
-[updater-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.21/AEOMS-local-updater.zip
-[checksums]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.21/SHA256SUMS.txt
+[mac-migrate]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.22/AEOMS-Migrate.pkg
+[mac-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.22/AEOMS-Setup.pkg
+[extension-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.22/LarkGaiaAttendnceException.zip
+[updater-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.22/AEOMS-local-updater.zip
+[checksums]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.22/SHA256SUMS.txt
 
 > [!IMPORTANT]
-> Windows 安装包尚未签名，macOS 安装包尚未取得 Apple Developer ID 签名和公证。请从[本项目的发行页](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/tag/v0.5.21)下载，核对文件后再打开。若校验不符、系统报告恶意软件或文件损坏，请停止安装并联系 IT。请勿关闭系统安全防护或绕过公司策略。
+> Windows 安装包尚未签名，macOS 安装包尚未取得 Apple Developer ID 签名和公证。请从[本项目的发行页](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/tag/v0.5.22)下载，核对文件后再打开。若校验不符、系统报告恶意软件或文件损坏，请停止安装并联系 IT。请勿关闭系统安全防护或绕过公司策略。
 
 <details>
 <summary>点击查看如何核对下载文件的 SHA-256</summary>
 
-下载 [0.5.21 校验清单][checksums]。Windows、macOS、迁移工具、扩展 ZIP、CRX 和更新助手共用这份清单。
+下载 [0.5.22 校验清单][checksums]。Windows、macOS、迁移工具、扩展 ZIP、CRX 和更新助手共用这份清单。
 
 **Windows**　打开下载文件所在的文件夹，点击地址栏，输入 `powershell` 后按回车。根据下载的文件，运行下面对应的一行。
 
@@ -68,7 +69,7 @@ shasum -a 256 ~/Downloads/LarkGaiaAttendnceException.zip
 4. 在「选择浏览器」勾选 Microsoft Edge、Google Chrome 或两者。需要粘贴路径时，勾选「需要手动加载时，将扩展目录复制到剪贴板」，然后点「安装」。
 5. 查看向导显示的每个浏览器的处理方式。若提示已检测到公司策略，等待浏览器自动安装。若提示已打开扩展管理页，请按[加载扩展](#在浏览器中加载扩展)的步骤选择 `Extension` 文件夹，例如 `D:\AEOMS\Extension`。两种方式可以同时使用，详见[公司部署说明](#windows-浏览器选择与公司部署)。
 
-![Windows 0.5.21 操作示意图。勾选要打开的浏览器后，根据每个浏览器的提示完成安装](docs/images/windows-browser-choice.svg)
+![Windows 0.5.22 操作示意图。勾选要打开的浏览器后，根据每个浏览器的提示完成安装](docs/images/windows-browser-choice.svg)
 
 <details>
 <summary>查看 SmartScreen 提示和 0.5.17 旧版向导</summary>
@@ -81,7 +82,7 @@ shasum -a 256 ~/Downloads/LarkGaiaAttendnceException.zip
 
 #### Windows 审批记录补丁
 
-建议直接升级到 0.5.21。如果必须保留 0.5.17，可按下方说明安装旧版补丁。请勿将旧补丁覆盖到新版。
+建议直接升级到 0.5.22。如果必须保留 0.5.17，可按下方说明安装旧版补丁。请勿将旧补丁覆盖到新版。
 
 <details>
 <summary>仅供 0.5.17 用户使用</summary>
@@ -223,6 +224,18 @@ shasum -a 256 ~/Downloads/LarkGaiaAttendnceException.zip
 
 ## 异常处理
 
+### 提前请假
+
+列表里没有异常也能请假。点「异常处理」顶部的 **「提前请假」**，默认填入明天 09:00 至 18:00。使用「极简」日历时，也可以点未来日期旁的 **「请假」**，直接带入当天日期。点「下个月」可继续往后翻，点「回到本期」可恢复之前勾选的异常。
+
+![提前请假示例，列表和日历都可打开同一张申请单](docs/images/future-leave.svg)
+
+选择调休假（A02）或年假（J01），按北京时间填写起止日期和时间。可以选今天稍后的时间，也可以跨天、跨月。时间按 5 分钟选择，调休至少 30 分钟，年假至少 1 小时。请假说明可修改，默认填「因为个人原因请假」。
+
+点「确认提交请假」只会提交这一张。工作台会复查「我的表单」，遇到与审核中或已通过的请假单重叠的时段就停止提交。实际计假时长以 WE-Time 试算为准。点「返回」可取消。
+
+「全选未处理」和「一键调休」只处理考勤异常，不会选中未来日期。
+
 ### 调休时长估算
 
 在「异常处理」页面，点击「刷新核对」旁边的 **「调休时长估算」**。每次打开都会读取 WE-Time 的打卡记录和调休单，不会提交申请。
@@ -279,7 +292,7 @@ shasum -a 256 ~/Downloads/LarkGaiaAttendnceException.zip
 
 迟到和早退按所选假别计算能覆盖原异常的最短时长。A02 调休以 30 分钟为单位，J01 年假以 1 小时为单位。例如迟到 09:00–09:03，选调休时拟填 09:00–09:30，选年假时拟填 09:00–10:00。早退则从应下班时间向前计算。若应打卡时间落在官方 5 分钟刻度之间，拟请假时段向外覆盖原异常。切换假别时，工作台会更新拟请假时段，准备草稿前按该时段复查重复单据。
 
-手动申请调休时，工作台按计划时长生成详细说明。正好 30 分钟填「因交通拥堵」，超过 30 分钟且不足 1 小时填「个人原因有事耽误」，超过 1 小时填「家里有事需要人为处理」。其余调休时长和年假默认填「因为个人原因请假」。单笔和批量的说明都可编辑，输入有内容时优先使用手动说明，最多 200 字。批量输入留空时，每张单据按自己的时长生成说明。
+针对已有异常手动申请调休时，工作台按计划时长生成详细说明。正好 30 分钟填「因交通拥堵」，超过 30 分钟且不足 1 小时填「个人原因有事耽误」，超过 1 小时填「家里有事需要人为处理」。其余调休时长和年假默认填「因为个人原因请假」。单笔和批量的说明都可编辑，输入有内容时优先使用手动说明，最多 200 字。批量输入留空时，每张单据按自己的时长生成说明。
 
 ## 打卡异常申请
 
@@ -449,7 +462,7 @@ Windows 和 macOS 用户[授权连接更新助手](#4-在工作台启用一键�
 - **找不到 `python3` 或版本过低**。请先[安装 macOS 版 Python](https://www.python.org/downloads/macos/)，重新打开「终端」后再检查版本。
 - **目录与浏览器显示的扩展 ID 不一致**。按第 2 步用「访达」复制完整路径，再核对同一张卡片上的 ID。请勿直接拖入文件夹，终端可能给空格加上额外的反斜杠。
 
-0.5.21 的独立更新助手会同时注册 Edge 和 Chrome 稳定版。若只为 Edge Beta、Dev 或 Canary 安装，在 `python3` 那一行的末尾分别加上 ` --channel beta`、` --channel dev` 或 ` --channel canary`，保留最后一行的右括号。
+0.5.22 的独立更新助手会同时注册 Edge 和 Chrome 稳定版。若只为 Edge Beta、Dev 或 Canary 安装，在 `python3` 那一行的末尾分别加上 ` --channel beta`、` --channel dev` 或 ` --channel canary`，保留最后一行的右括号。
 
 #### 4. 在工作台启用一键更新
 
@@ -496,7 +509,7 @@ flowchart TD
 1. 请先确认设备符合 [Edge](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/extensionsettings) 和 [Chrome](https://support.google.com/chrome/a/answer/7532015?hl=en) 对商店外扩展自动安装的管理要求。公司电脑也可能未加入域。向导只读取本机的策略，不会修改浏览器策略或关闭安全防护。
 2. 在测试组中，将[配置示例](docs/windows-extension-settings.json)里的 AEOMS 条目合并到目标浏览器的 `ExtensionSettings`，保留其他扩展规则。示例用 `normal_installed` 自动安装，用户可以停用。浏览器策略本身决定分发范围，安装向导中的勾选只控制本机操作。
 3. 检查 `edge://policy` 或 `chrome://policy`。确保策略已生效，能访问[更新清单](https://raw.githubusercontent.com/JiinGalaxy/LarkGaiaAttendnceException/main/releases/update.xml)及其中的 CRX 地址。向导识别 Windows 注册表中该扩展 ID 和项目更新地址相符的 `ExtensionSettings` 条目。只通过云端或其他策略下发时，请先检查扩展是否已启用，以免重复加载。
-4. 确认自动安装的 ID 为 `dbaccgmhojkcancefkckagmhpkgemiod`，可以登录工作台。此 ID 来自发行签名，不适用于解压版。0.5.21 的 CRX 已包含审批记录修复，请勿向受管目录复制旧补丁。
+4. 确认自动安装的 ID 为 `dbaccgmhojkcancefkckagmhpkgemiod`，可以登录工作台。此 ID 来自发行签名，不适用于解压版。0.5.22 的 CRX 已包含审批记录修复，请勿向受管目录复制旧补丁。
 
 ### 维护者发布
 

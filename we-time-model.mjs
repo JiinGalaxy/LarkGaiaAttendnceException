@@ -201,6 +201,19 @@ function calendarDirections(row) {
 
 const dayLength = 86_400_000;
 
+// The workbench and WE-Time use Beijing wall time, including on a Mac abroad.
+export function attendanceTime(now = Date.now()) {
+  return new Date(now + 8 * 3_600_000).toISOString().slice(0, 16).replace('T', ' ');
+}
+
+export function calendarPagePeriod(period, page) {
+  if (page === 0) return period;
+  const first = new Date(Date.parse(period.end + 'T00:00:00Z') + dayLength);
+  const month = first.getUTCMonth() + page - 1;
+  const date = (offset, day) => new Date(Date.UTC(first.getUTCFullYear(), month + offset, day)).toISOString().slice(0, 10);
+  return { start: date(0, page === 1 ? first.getUTCDate() : 1), end: date(1, 0) };
+}
+
 export function hasCalendarSlotException(slot, rows) {
   if (!validCalendarSlot(slot)) return false;
   const direction = slot.time === '09:00' ? 'morning' : 'afternoon';
@@ -287,16 +300,22 @@ export function calendarLeaveFitsSlot(slot, plan) {
 }
 
 export function planCalendarLeavePeriod(slot, kind, startClock, endClock) {
-  const incrementMinutes = leaveIncrementMinutes(kind);
-  if (!incrementMinutes || !validCalendarSlot(slot) || !validTime(startClock) || !validTime(endClock)) return null;
+  if (!validCalendarSlot(slot) || !validTime(startClock) || !validTime(endClock)) return null;
   const start = slot.date + ' ' + startClock;
   const end = slot.date + ' ' + endClock;
   if (!calendarLeaveFitsSlot(slot, { start, end })) return null;
-  const toMinutes = clock => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
-  const startMinutes = toMinutes(startClock);
-  const endMinutes = toMinutes(endClock);
-  const minutes = endMinutes - startMinutes;
-  if (startMinutes % 5 || endMinutes % 5 || minutes < incrementMinutes) return null;
+  return manualLeavePeriod(kind, start, end);
+}
+
+export function planFutureLeave(kind, start, end, now = Date.now()) {
+  if (!hasTimeRange({ start, end }) || start <= attendanceTime(now)) return null;
+  return manualLeavePeriod(kind, start, end);
+}
+
+function manualLeavePeriod(kind, start, end) {
+  const incrementMinutes = leaveIncrementMinutes(kind);
+  const minutes = (toTime(end) - toTime(start)) / 60_000;
+  if (!incrementMinutes || Number(start.slice(-2)) % 5 || Number(end.slice(-2)) % 5 || minutes < incrementMinutes) return null;
   return { start, end, minutes, incrementMinutes };
 }
 

@@ -61,6 +61,7 @@
     <section id="attendance-panel" role="tabpanel" aria-labelledby="attendance-tab">
       <div class="pane-heading">
         <p id="period" class="muted" hidden></p>
+        <button id="future-leave" class="button primary" type="button" aria-haspopup="dialog" aria-controls="action-dialog" hidden>提前请假</button>
         <button id="estimate-transfer" class="button secondary" type="button" aria-haspopup="dialog" aria-controls="estimate-dialog" hidden>调休时长估算</button>
         <button id="refresh" class="button secondary" type="button" hidden>刷新核对</button>
       </div>
@@ -82,7 +83,7 @@
           </div>
           <div id="table-area">
             <div id="leave-toolbar" class="attendance-sticky">
-              <div class="leave-batch-toolbar">
+              <div id="exception-batch" class="leave-batch-toolbar">
                 <div class="leave-batch-selection">
                   <label class="calendar-select-all"><input id="calendar-leave-select-all" type="checkbox" disabled> 全选未处理</label>
                   <p id="leave-batch-count" class="muted" role="status">已选 0 条异常</p>
@@ -115,6 +116,13 @@
                       aria-haspopup="dialog" aria-controls="transfer-settings-dialog">请假理由设置</button>
                   </div>
                 </div>
+              </div>
+              <div class="calendar-navigation" role="group" aria-label="请假日历翻页">
+                <strong id="calendar-month" aria-live="polite"></strong>
+                <span class="muted" id="calendar-hint">全选只勾选异常，提前请假请点日期旁的「请假」。</span>
+                <button type="button" class="button secondary compact" id="calendar-current" hidden>回到本期</button>
+                <button type="button" class="button secondary compact" id="calendar-prev" disabled>上一页</button>
+                <button type="button" class="button secondary compact" id="calendar-next">下个月</button>
               </div>
               <div class="calendar-weekday-viewport" aria-hidden="true">
                 <div id="calendar-weekday-axis" class="calendar-weekday-axis">
@@ -352,8 +360,14 @@
         <label><input type="radio" name="kind" value="annual"> 年假</label>
       </fieldset>
       <div id="calendar-leave-times" class="calendar-leave-times" hidden>
+        <label id="future-start-field" for="future-leave-start" hidden>开始日期
+          <input id="future-leave-start" type="date" required disabled>
+        </label>
         <label for="calendar-leave-start">开始时间
           <input id="calendar-leave-start" type="time" step="300" required disabled>
+        </label>
+        <label id="future-end-field" for="future-leave-end" hidden>结束日期
+          <input id="future-leave-end" type="date" required disabled>
         </label>
         <label for="calendar-leave-end">结束时间
           <input id="calendar-leave-end" type="time" step="300" required disabled>

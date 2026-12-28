@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { buildWeTimeLoginUrl } from '../routes.mjs';
+import { attendanceTime } from '../we-time-model.mjs';
 
 class DomNode {
   constructor(tagName, attrs = {}) {
@@ -905,6 +906,139 @@ test('restores the selected theme when the workbench opens again on a narrow scr
   assert.equal(entry.body.dataset.workbenchTheme, 'lunar');
   assert.equal(entry.byId('workbench-theme').value, 'lunar');
   assert.equal(entry.byId('workbench-tabs').getAttribute('aria-orientation'), 'horizontal');
+});
+
+for (const savedTheme of ['bridge', 'lunar']) {
+  test('advance leave works on an empty list, including a cross-month annual request in ' + savedTheme, async t => {
+    const entry = await workbench(t, { savedTheme, exceptionRows: [], leaveApi: 'accepted' });
+    const { byId, apiRequests } = entry;
+    await entry.whenIdle();
+    assert.equal(byId('table-area').hidden, true);
+    assert.equal(byId('future-leave').hidden, false);
+    await byId('future-leave').click();
+    assert.equal(byId('action-dialog').open, true);
+    assert.equal(byId('future-leave-start').value, attendanceTime(Date.now() + 86400000).slice(0, 10));
+    assert.equal(byId('calendar-leave-start').value, '09:00');
+    assert.equal(byId('calendar-leave-end').value, '18:00');
+    await byId('dismiss-action').click();
+    assert.equal(apiRequests.length, 0);
+    await byId('future-leave').click();
+    await entry.selectActionKind('annual');
+    byId('future-leave-start').value = '2099-12-31';
+    await byId('future-leave-start').dispatch('input');
+    assert.equal(byId('future-leave-end').value, '2099-12-31');
+    byId('future-leave-end').value = '2100-01-02';
+    await byId('future-leave-end').dispatch('input');
+    byId('leave-description').value = '  回乡  ';
+    await byId('leave-description').dispatch('input');
+    byId('calendar-leave-end').value = '16:30';
+    await byId('calendar-leave-end').dispatch('input');
+    assert.match(byId('action-planned-period').textContent, /2099-12-31 09:00.*2100-01-02 16:30/);
+    assert.equal(apiRequests.length, 0);
+    await byId('action-form').dispatch('submit');
+    await entry.whenIdle();
+    assert.equal(apiRequests.length, 1);
+    assert.deepEqual(apiRequests[0].row, { date: '2099-12-31', start: '2099-12-31 09:00', end: '2100-01-02 16:30' });
+    assert.equal(apiRequests[0].kind, 'annual');
+    assert.equal(apiRequests[0].description, '回乡');
+    assert.equal(byId('rows').children.length, 0);
+    assert.match(byId('notice').textContent, /已提交.*审核中/);
+    assert.ok(entry.readOptions.slice(-2).every(options => options?.refreshForms));
+  });
+}
+
+test('minimal calendar opens a future date directly and refreshes the right month', async t => {
+  const entry = await workbench(t, {
+    savedTheme: 'minimal', attendancePeriod: { start: '2099-12-01', end: '2099-12-31' },
+    exceptionRows: [], leaveApi: 'accepted',
+  });
+  await entry.whenIdle();
+  const { byId } = entry;
+  const day = date => byId('calendar-rows').children.flatMap(week => week.children).find(cell => cell.dataset.date === date);
+  assert.equal(byId('calendar-leave-select-all').disabled, true);
+  assert.equal(day('2099-12-20').querySelectorAll('.leave-select-row').length, 0);
+  assert.equal(day('2099-12-20').querySelectorAll('.calendar-future-leave').length, 1);
+  await byId('calendar-next').click();
+  assert.equal(byId('exception-batch').hidden, true);
+  assert.match(byId('calendar-month').textContent, /2100 年 1 月/);
+  assert.equal(day('2099-12-31').querySelectorAll('.calendar-future-leave').length, 0);
+  await day('2100-01-04').querySelectorAll('.calendar-future-leave')[0].click();
+  assert.equal(byId('future-leave-start').value, '2100-01-04');
+  assert.equal(byId('future-leave-end').value, '2100-01-04');
+  assert.equal(byId('confirm-action').disabled, false);
+  await byId('action-form').dispatch('submit');
+  await entry.whenIdle();
+  assert.equal(entry.apiRequests.length, 1);
+  assert.equal(entry.apiRequests[0].kind, 'transfer');
+  assert.equal(entry.apiRequests[0].description, '因为个人原因请假');
+  assert.equal(day('2100-01-04').querySelectorAll('.calendar-future-leave').length, 0);
+  assert.equal(day('2100-01-04').querySelectorAll('.calendar-leave-pending').length, 2);
+  await byId('calendar-current').click();
+  assert.equal(byId('exception-batch').hidden, false);
+  assert.equal(byId('calendar-prev').disabled, true);
+});
+
+test('calendar select-all and one-click transfers never include future dates, even with a premature exception', async t => {
+  const now = Date.parse('2026-11-26T03:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  const entry = await workbench(t, {
+    savedTheme: 'minimal', exceptionRows: [...exceptions, { ...exceptions[0], id: 'future', date: '2026-11-27' }],
+  });
+  await entry.whenIdle();
+  const { byId } = entry;
+  const boxes = () => byId('calendar-rows').querySelectorAll('.leave-select-row').filter(box => box.checked);
+  await byId('calendar-leave-select-all').click();
+  assert.deepEqual(boxes().map(box => box.dataset.calendarDate), [older, newer]);
+  await byId('calendar-next').click();
+  assert.equal(byId('leave-batch-start').disabled, true);
+  await byId('calendar-prev').click();
+  assert.equal(boxes().length, 2);
+  await byId('leave-auto-start').click();
+  assert.match(byId('calendar-batch-summary').textContent, /2 天异常/);
+  await byId('calendar-batch-cancel').click();
+  assert.deepEqual(entry.apiRequests, []);
+});
+
+test('advance leave blocks invalid and overlapping times and rechecks fresh forms before submitting', async t => {
+  const date = '2099-12-27';
+  const form = { ...existingLeave, start: date + ' 10:00', end: date + ' 11:00' };
+  const entry = await workbench(t, { exceptionRows: [], initialForms: [form], leaveApi: 'accepted' });
+  const { byId } = entry;
+  await entry.whenIdle();
+  await byId('future-leave').click();
+  for (const start of ['2020-01-01', date]) {
+    byId('future-leave-start').value = start;
+    await byId('future-leave-start').dispatch('input');
+    assert.equal(byId('confirm-action').disabled, true);
+    await byId('action-form').dispatch('submit');
+    assert.equal(byId('action-dialog').open, true);
+  }
+  assert.match(byId('action-help').textContent, /已有审核中/);
+  byId('calendar-leave-end').value = '10:00';
+  await byId('calendar-leave-end').dispatch('input');
+  assert.equal(byId('confirm-action').disabled, false);
+  entry.addOfficialForm({ ...form, id: 'newly-approved', status: 'COMPLETED', start: date + ' 09:30' });
+  await byId('action-form').dispatch('submit');
+  await entry.whenIdle();
+  assert.equal(entry.apiRequests.length, 0);
+  assert.match(byId('notice').textContent, /重叠/);
+});
+
+test('a later start becomes invalid during review and cannot be submitted as an exception', async t => {
+  let now = Date.parse('2026-12-28T00:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  const entry = await workbench(t, { exceptionRows: [], leaveApi: 'accepted' });
+  await entry.whenIdle();
+  const { byId } = entry;
+  await byId('future-leave').click();
+  byId('future-leave-start').value = '2026-12-28';
+  await byId('future-leave-start').dispatch('input');
+  assert.equal(byId('confirm-action').disabled, false);
+  now = Date.parse('2026-12-28T01:00:00Z');
+  await byId('action-form').dispatch('submit');
+  assert.equal(byId('confirm-action').disabled, true);
+  assert.equal(byId('action-dialog').open, true);
+  assert.equal(entry.apiRequests.length, 0);
 });
 
 test('shows a Monday-first calendar with shared leave selection, slot history and pending leave excluding punch actions', async t => {

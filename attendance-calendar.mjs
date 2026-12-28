@@ -1,5 +1,5 @@
 import { element } from './progress-card.mjs';
-import { buildAttendanceCalendar, hasCalendarSlotLeave, isPendingLeave, punchActionTimes, STATUS_LABELS } from './we-time-model.mjs';
+import { attendanceTime, buildAttendanceCalendar, hasCalendarSlotLeave, isPendingLeave, punchActionTimes, STATUS_LABELS } from './we-time-model.mjs';
 
 const morningSlot = { label: '上班', time: '09:00', entriesKey: 'morning', formsKey: 'morningForms' };
 const afternoonSlot = { label: '下班', time: '18:00', entriesKey: 'afternoon', formsKey: 'afternoonForms' };
@@ -32,7 +32,7 @@ function leaveHistoryRow(form) {
   return line;
 }
 
-export function createAttendanceCalendar({ selectRow, anomalyTime, createPunchAction, createSlotLeaveAction }) {
+export function createAttendanceCalendar({ selectRow, anomalyTime, createPunchAction, createSlotLeaveAction, createFutureLeaveAction }) {
   const rows = document.getElementById('calendar-rows');
   const calendarScroll = document.getElementById('calendar-scroll');
   const weekdayAxis = document.getElementById('calendar-weekday-axis');
@@ -136,6 +136,11 @@ export function createAttendanceCalendar({ selectRow, anomalyTime, createPunchAc
     dayLabel.setAttribute('aria-label', day.date);
     const heading = element('div', '', 'calendar-day-heading');
     heading.append(dayLabel);
+    if (day.date === options.today) dayLabel.setAttribute('aria-current', 'date');
+    if (day.inPeriod && day.date > options.today && createFutureLeaveAction && !day.unclassified.length &&
+        ![day.morningForms, day.afternoonForms].every(forms => forms.some(form => isPendingLeave(form) || form.status === 'COMPLETED'))) {
+      heading.append(createFutureLeaveAction(day.date, options.tabId));
+    }
     const shift = day.afternoon.some(row => row.pairedDeparture) ? day.morning.find(row => row.shiftLeave) : undefined;
     const fullShiftCovered = shift && hasCalendarSlotLeave({ date: day.date, time: morningSlot.time }, options.forms, shift.shiftLeave);
     const slotOptions = { ...options, shift, fullShiftCovered };
@@ -166,7 +171,7 @@ export function createAttendanceCalendar({ selectRow, anomalyTime, createPunchAc
     render(period, anomalies, forms, tabId) {
       slotObserver?.disconnect();
       const weeks = buildAttendanceCalendar(period, anomalies, forms);
-      const options = { forms, tabId };
+      const options = { forms, tabId, today: attendanceTime().slice(0, 10) };
       rows.replaceChildren(...weeks.map(week => {
         const line = element('tr');
         line.append(...week.map((day, weekday) => calendarDay(day, options, weekday)));

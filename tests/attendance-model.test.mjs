@@ -1,8 +1,31 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildAttendanceCalendar, buildAttendanceRows, calendarLeaveFitsSlot, findLeaveConflicts,
+import { attendanceTime, buildAttendanceCalendar, buildAttendanceRows, calendarLeaveFitsSlot, calendarPagePeriod, findLeaveConflicts, planFutureLeave,
   hasCalendarSlotLeave, hasPendingLeaveForPunch, leaveDescription, planCalendarLeavePeriod, planLateTransfers, planLeavePeriod,
   punchActionTimes, punchCorrectionTimes, punchFormsForRow, sortProcessingForms } from '../we-time-model.mjs';
+
+test('advance leave accepts later Beijing times and cross-year leave without rounding or counting shifts', () => {
+  const now = Date.parse('2026-12-30T16:05:30Z');
+  assert.equal(attendanceTime(now), '2026-12-31 00:05');
+  const plan = (start, end, kind = 'transfer') => planFutureLeave(kind, start, end, now);
+  assert.equal(plan('2026-12-30 23:55', '2026-12-31 12:00'), null);
+  assert.equal(plan('2026-12-31 00:05', '2026-12-31 01:00'), null);
+  assert.equal(plan('2026-12-31 00:10', '2026-12-31 00:40').minutes, 30);
+  assert.equal(plan('2026-12-31 00:10', '2026-12-31 00:40', 'annual'), null);
+  assert.equal(plan('2026-12-31 00:10', '2026-12-31 00:35'), null);
+  assert.equal(plan('2026-12-31 09:01', '2026-12-31 11:00'), null);
+  assert.equal(plan('2026-12-31 09:00', '2026-12-31 08:00'), null);
+  assert.equal(plan('2026-12-31 09:00', '2027-02-29 08:00'), null);
+  assert.equal(plan('2026-12-31 09:00', '2027-01-01 10:00', 'annual').end, '2027-01-01 10:00');
+});
+
+test('the first page after an attendance cycle starts the next day and rolls over months and leap years', () => {
+  const cycle = { start: '2027-11-26', end: '2027-12-25' };
+  assert.deepEqual(calendarPagePeriod(cycle, 0), cycle);
+  assert.deepEqual(calendarPagePeriod(cycle, 1), { start: '2027-12-26', end: '2027-12-31' });
+  assert.deepEqual(calendarPagePeriod(cycle, 2), { start: '2028-01-01', end: '2028-01-31' });
+  assert.deepEqual(calendarPagePeriod(cycle, 3), { start: '2028-02-01', end: '2028-02-29' });
+});
 
 test('orders mixed processing forms by creation time and keeps undated cards in source order at the end', () => {
   const leaves = [

@@ -18,7 +18,8 @@ import {
 import { createProgressCard, element } from './progress-card.mjs';
 import {
   buildAttendanceRows, findLeaveConflicts, hasCalendarSlotException, hasCalendarSlotLeave, hasPendingLeaveForPunch, leaveDescription,
-  defaultLateTransferLimit, lateTransferLimits, planCalendarLeavePeriod, planLateTransfers, planLeavePeriod,
+  attendanceTime, calendarPagePeriod, defaultLateTransferLimit, lateTransferLimits, planCalendarLeavePeriod, planFutureLeave,
+  planLateTransfers, planLeavePeriod,
   punchActionTimes, punchCorrectionTimes, punchFormsForRow, sortProcessingForms, STATUS_LABELS,
 } from './we-time-model.mjs';
 import { createApprovalPanel } from './approval-panel.mjs';
@@ -35,6 +36,12 @@ const ui = {
   workbenchTheme: byId('workbench-theme'),
   backgroundMotion: byId('background-motion'),
   refresh: byId('refresh'),
+  futureLeave: byId('future-leave'),
+  futureStart: byId('future-leave-start'),
+  futureEnd: byId('future-leave-end'),
+  calendarCurrent: byId('calendar-current'),
+  calendarPrev: byId('calendar-prev'),
+  calendarNext: byId('calendar-next'),
   estimate: byId('estimate-transfer'),
   estimateDialog: byId('estimate-dialog'),
   connect: byId('connect'),
@@ -111,6 +118,7 @@ let requiresRefresh = false;
 let pending = null;
 let leaveBatchReview = null;
 let attendanceSnapshot = null;
+let calendarPage = 0;
 let activeBatch = null;
 let displayedBatch = null;
 let inspectedDocumentButton = null;
@@ -149,6 +157,8 @@ function setBusy(value) {
 
 function clearResults() {
   ui.estimate.hidden = true;
+  ui.futureLeave.hidden = true;
+  calendarPage = 0;
   snapshotTabId = null;
   attendanceSnapshot = null;
   selectedRows.clear();
@@ -727,6 +737,9 @@ function leaveChoices(calendar) {
 
 function syncLeaveSelection() {
   const locked = busy || requiresRefresh;
+  ui.futureLeave.disabled = locked || !attendanceSnapshot;
+  ui.calendarCurrent.disabled = ui.calendarNext.disabled = locked || !attendanceSnapshot;
+  ui.calendarPrev.disabled = ui.calendarNext.disabled || !calendarPage;
   const syncView = (selectAll, calendar) => {
     const { checkboxes, entries } = leaveChoices(calendar);
     let count = 0;
@@ -747,7 +760,7 @@ function syncLeaveSelection() {
   ui.batchKind.disabled = locked || !canChoose;
   ui.batchDescription.disabled = locked || !eligible;
   ui.batchStart.disabled = locked || count === 0;
-  const autoLocked = locked || !attendanceSnapshot || snapshotTabId === null;
+  const autoLocked = locked || !attendanceSnapshot || snapshotTabId === null || calendarPage > 0;
   ui.autoStart.disabled = autoLocked;
   byId('transfer-settings').disabled = autoLocked;
   ui.autoLimit.disabled = autoLocked;
@@ -758,7 +771,7 @@ function selectRow(row, { showShiftLeave = true } = {}) {
   const checkbox = element('input', '', 'leave-select-row');
   checkbox.type = 'checkbox';
   checkbox.value = row.id;
-  checkbox.dataset.eligible = String(row.canApply);
+  checkbox.dataset.eligible = String(row.canApply && row.date <= attendanceTime().slice(0, 10));
   const time = row.shiftLeave
     ? showShiftLeave ? `拟请假 ${displayInterval(row.shiftLeave.start, row.shiftLeave.end, row.date)}` : '整班'
     : displayInterval(row.start, row.end, row.date);
@@ -781,12 +794,37 @@ function anomalyTime(row, { showShiftLeave = true } = {}) {
 
 function syncAttendanceLayout() {
   const showCalendar = calendarVisible();
+  if (!showCalendar && calendarPage) {
+    calendarPage = 0;
+    if (attendanceSnapshot) renderCalendar(attendanceSnapshot, snapshotTabId);
+  }
   const hasRows = ui.rows.children.length > 0;
   ui.attendanceList.hidden = showCalendar;
   ui.attendanceCalendar.hidden = !showCalendar;
   ui.empty.hidden = showCalendar || hasRows;
   ui.table.hidden = !showCalendar && !hasRows;
   if (showCalendar && !ui.inspector.hidden) closeDocumentInspector();
+}
+
+function renderCalendar({ rows, result: { period, forms } }, tabId) {
+  const shown = calendarPagePeriod(period, calendarPage);
+  const [year, month] = shown.start.split('-');
+  byId('calendar-month').textContent = calendarPage ? `${year} 年 ${Number(month)} 月` : '本考勤周期';
+  byId('calendar-hint').textContent = calendarPage
+    ? '点日期旁的「请假」申请。回到本期可继续处理异常。'
+    : '全选只勾选异常，提前请假请点日期旁的「请假」。';
+  byId('exception-batch').hidden = calendarPage > 0;
+  ui.calendarCurrent.hidden = calendarPage === 0;
+  calendar.render(shown, calendarPage ? [] : rows, forms, tabId);
+}
+
+function switchCalendarPage(page) {
+  if (busy || requiresRefresh || !attendanceSnapshot || !calendarVisible() || page < 0) return;
+  const scrolled = ui.table.getBoundingClientRect?.().top < 0;
+  calendarPage = page;
+  renderCalendar(attendanceSnapshot, snapshotTabId);
+  syncLeaveSelection();
+  if (scrolled) ui.table.scrollIntoView({ block: 'start' });
 }
 
 function snapshotOf(result) {
@@ -802,6 +840,7 @@ function showResults(snapshot, tabId, { loading, failed } = {}) {
   if (!loading) {
     snapshotTabId = tabId;
     ui.estimate.hidden = false;
+    ui.futureLeave.hidden = false;
     attendanceSnapshot = snapshot;
     requiresRefresh = false;
   }
@@ -827,7 +866,7 @@ function showResults(snapshot, tabId, { loading, failed } = {}) {
 
   closeDocumentInspector();
   ui.rows.replaceChildren(...tableRows);
-  calendar.render(period, rows, forms, tabId);
+  renderCalendar(snapshot, tabId);
   syncLeaveSelection();
   syncAttendanceLayout();
   const periodLeaves = forms.filter(form => form.end > period.start + ' 00:00' && form.start.slice(0, 10) <= period.end).length;
@@ -1082,8 +1121,21 @@ function calendarPlanFromTimes(slot, kind, period) {
 }
 
 function planApplication(command, kind) {
+  if (command.futureDate) {
+    return planFutureLeave(kind, ui.futureStart.value + ' ' + ui.calendarLeaveStart.value,
+      ui.futureEnd.value + ' ' + ui.calendarLeaveEnd.value);
+  }
   if (command.row) return planLeavePeriod(command.row, kind);
   return planCalendarLeavePeriod(command.calendarSlot, kind, ui.calendarLeaveStart.value, ui.calendarLeaveEnd.value);
+}
+
+function createFutureLeaveAction(date, tabId) {
+  const action = button('请假', 'secondary compact calendar-future-leave', () => {
+    if (tabId === snapshotTabId) review({ operation: 'apply', futureDate: date });
+  });
+  action.setAttribute('aria-label', `${date} 提前请假`);
+  action.setAttribute('aria-haspopup', 'dialog');
+  return action;
 }
 
 function createSlotLeaveAction(date, time, entries, tabId, { fullShift = false } = {}) {
@@ -1104,6 +1156,25 @@ function calendarLeaveBlocked(slot, row, forms) {
   return hasCalendarSlotLeave(slot, forms, slot.fullShift ? row?.shiftLeave : undefined);
 }
 
+const futureLeaveDescription = '因为个人原因请假';
+
+function futureLeavePreview(plan, kind) {
+  ui.actionPlanned.hidden = !plan;
+  ui.actionPlanned.textContent = plan ? displayInterval(plan.start, plan.end) : '';
+  if (!plan) {
+    const minimum = kind === 'annual' ? '年假至少 1 小时' : '调休假至少 30 分钟';
+    ui.actionHelp.textContent = `请选未来的起止时间，结束时间须晚于开始时间。按 5 分钟选择，${minimum}。`;
+    return;
+  }
+  const [conflict] = findLeaveConflicts(plan, attendanceSnapshot.result.forms);
+  if (conflict) {
+    ui.actionHelp.textContent = `${displayInterval(conflict.start, conflict.end)} 已有${statusLabel(conflict.status)}的请假单，请调整起止时间。`;
+    ui.confirm.disabled = true;
+    return;
+  }
+  ui.actionHelp.textContent = '请核对起止时间，实际计假时长以 WE-Time 试算为准。确认后仅提交这一张请假单。';
+}
+
 function updateApplicationPreview() {
   if (pending?.operation !== 'apply') return;
   const kind = new FormData(ui.actionForm).get('kind');
@@ -1112,9 +1183,10 @@ function updateApplicationPreview() {
   pending = { ...pending, kind, plan };
   ui.confirm.disabled = !plan;
   ui.leavePreset.hidden = !name;
-  const fallback = plan ? leaveDescription(kind, plan.minutes) : '';
+  const fallback = pending.futureDate ? futureLeaveDescription : plan ? leaveDescription(kind, plan.minutes) : '';
   ui.leaveDescription.placeholder = fallback;
   ui.leaveDescription.value = pending.manualDescription || fallback;
+  if (pending.futureDate) return futureLeavePreview(plan, kind);
   const manualTime = !pending.row;
   const shiftLeave = pending.row?.shiftLeave;
   const fullShift = pending.calendarSlot?.fullShift;
@@ -1145,6 +1217,12 @@ function review(command) {
   if (busy || requiresRefresh || snapshotTabId === null || ui.dialog.open || ui.calendarBatchDialog.open) return;
   const isApply = command.operation === 'apply';
   const isPunch = command.operation === 'punch';
+  const future = Boolean(command.futureDate);
+  const today = attendanceTime().slice(0, 10);
+  if (future && command.futureDate <= today) {
+    notify('日期已变化，请刷新核对后重新选择。', 'warning');
+    return;
+  }
   const slot = command.calendarSlot;
   if (slot && (!calendarSlotInPeriod(slot, attendanceSnapshot?.result.period) ||
       calendarLeaveBlocked(slot, command.row, attendanceSnapshot.result.forms))) return;
@@ -1154,13 +1232,18 @@ function review(command) {
   const manualTime = Boolean(slot && !command.row);
   const shift = slot?.fullShift ? command.row.shiftLeave : null;
   const [min, max] = !manualTime ? ['', ''] : slot.time === '09:00' ? ['00:00', '12:00'] : ['12:00', '23:55'];
-  ui.calendarLeaveTimes.hidden = !manualTime && !shift;
+  byId('future-start-field').hidden = byId('future-end-field').hidden = !future;
+  ui.futureStart.disabled = ui.futureEnd.disabled = !future;
+  ui.futureStart.value = ui.futureEnd.value = command.futureDate || '';
+  ui.futureStart.min = future ? today : '';
+  ui.futureEnd.min = command.futureDate || '';
+  ui.calendarLeaveTimes.hidden = !manualTime && !shift && !future;
   for (const [input, field] of [[ui.calendarLeaveStart, 'start'], [ui.calendarLeaveEnd, 'end']]) {
     input.disabled = ui.calendarLeaveTimes.hidden;
     input.readOnly = Boolean(shift);
     input.min = min;
     input.max = max;
-    input.value = shift ? shift[field].slice(11) : '';
+    input.value = shift ? shift[field].slice(11) : future ? (field === 'start' ? '09:00' : '18:00') : '';
   }
   ui.actionPlanned.hidden = true;
   ui.actionPlanned.textContent = '';
@@ -1183,9 +1266,10 @@ function review(command) {
     ui.actionHelp.textContent = '确认后将在后台提交，并刷新官方异常列表。';
   } else if (isApply) {
     clearDisplayedBatch();
-    const { date, start, end, shiftLeave } = command.row ?? slot;
-    ui.actionTitle.textContent = '申请请假';
-    ui.actionDetail.textContent = manualTime ? `${date} · ${calendarSlotLabel(slot)}时段`
+    const { date, start, end, shiftLeave } = command.row ?? slot ?? {};
+    ui.actionTitle.textContent = future ? '提前请假' : '申请请假';
+    ui.actionDetail.textContent = future ? '可选今天稍后的时段，也可跨天请假。时间按北京时间填写。'
+      : manualTime ? `${date} · ${calendarSlotLabel(slot)}时段`
       : shiftLeave ? `${date} · 上下班均缺卡` : '原异常时段 ' + displayInterval(start, end);
     ui.confirm.textContent = '确认提交请假';
     updateApplicationPreview();
@@ -1217,18 +1301,28 @@ function validateLeaveRequest(entry, snapshot, kind, description) {
   const { rows, result: { period, forms } } = snapshot;
   if (!reviewedPlan || (slot && !calendarSlotInPeriod(slot, period))) return null;
   if (slot && calendarLeaveBlocked(slot, row, forms)) return { error: 'CALENDAR_SLOT_COVERED' };
-  const [current, duplicate] = row ? rows.filter(candidate => sameException(candidate, row)) : [];
-  if (row && (!current || duplicate)) return null;
-  if (!current && !hasCalendarSlotException(slot, rows)) return null;
-
-  const plan = current ? planLeavePeriod(current, kind) : calendarPlanFromTimes(slot, kind, reviewedPlan);
+  let current;
+  let plan;
+  if (entry.future) {
+    if (row || slot) return null;
+    plan = planFutureLeave(kind, reviewedPlan.start, reviewedPlan.end);
+    if (!plan) return { error: 'FUTURE_CHANGED' };
+  } else if (row) {
+    const matches = rows.filter(candidate => sameException(candidate, row));
+    if (matches.length !== 1) return null;
+    [current] = matches;
+    plan = planLeavePeriod(current, kind);
+  } else {
+    if (!hasCalendarSlotException(slot, rows)) return null;
+    plan = calendarPlanFromTimes(slot, kind, reviewedPlan);
+  }
   if (!plan || !samePeriod(plan, reviewedPlan) ||
       plan.minutes !== reviewedPlan.minutes || plan.incrementMinutes !== reviewedPlan.incrementMinutes) return null;
   if (findLeaveConflicts(plan, forms).length) return { error: 'LEAVE_CONFLICT' };
   if (current && !current.canApply) return null;
   const action = {
     operation: 'apply',
-    row: { date: current?.date ?? slot.date, start: plan.start, end: plan.end },
+    row: { date: current?.date ?? plan.start.slice(0, 10), start: plan.start, end: plan.end },
     kind,
     description: leaveDescription(kind, plan.minutes, description),
   };
@@ -1249,6 +1343,7 @@ function validateWithdrawal(reviewedForm, forms) {
 
 const leaveStepLabels = ['待处理', '核对信息', '提交单据', '提交完成'];
 const leaveSkipReasons = {
+  FUTURE_CHANGED: '开始时间已过，请重新选择未来时段。',
   LEAVE_CONFLICT: '拟请假时段与已有单据重叠。',
   CALENDAR_SLOT_COVERED: '该时段已有审核中或已通过的请假单。',
 };
@@ -1661,7 +1756,7 @@ async function submitLeaveBatch(batch) {
   const source = await findSource(tabId);
   if (source?.id !== tabId) throw new Error('原 WE-Time 标签页已关闭或切换，请重新连接。');
   const options = batch.automatic ? { refreshForms: true, includePunches: true }
-    : batch.entries.some(entry => entry.calendarSlot) ? { refreshForms: true } : undefined;
+    : batch.entries.some(entry => entry.calendarSlot || entry.future) ? { refreshForms: true } : undefined;
   const snapshot = await readAttendanceSnapshot(source, period, options);
   batch.before = snapshot;
   const acceptedPeriods = [];
@@ -1806,7 +1901,8 @@ function arrivalCorrectionConflict(row) {
 
 function automaticTransferReview(maxLateMinutes) {
   const { rows, result: { period, forms } } = attendanceSnapshot;
-  return planLateTransfers(rows, period, forms, arrivalCorrectionConflict, maxLateMinutes);
+  const today = attendanceTime().slice(0, 10);
+  return planLateTransfers(rows.filter(row => row.date <= today), period, forms, arrivalCorrectionConflict, maxLateMinutes);
 }
 
 function lateTransferScope(minutes) {
@@ -1840,7 +1936,7 @@ function batchReviewSummary({ entries, automatic, kind, description, maxLateMinu
 }
 
 async function startLeaveBatch(automatic) {
-  if (activeView !== 'attendance' || busy || requiresRefresh || snapshotTabId === null || !attendanceSnapshot ||
+  if (activeView !== 'attendance' || calendarPage || busy || requiresRefresh || snapshotTabId === null || !attendanceSnapshot ||
       ui.dialog.open || ui.calendarBatchDialog.open) return;
   const kind = automatic ? 'transfer' : ui.batchKind.value;
   if (!Object.hasOwn(leaveKinds, kind)) return;
@@ -1998,13 +2094,15 @@ async function stageAction(event) {
       if (pending.plan) ui.actionHelp.textContent += ' 请核对更新后的时段，再次确认提交。';
       return;
     }
-    const description = ui.leaveDescription.value.trim();
+    const future = Boolean(command.futureDate);
+    if (future && findLeaveConflicts(plan, attendanceSnapshot.result.forms).length) return updateApplicationPreview();
+    const description = ui.leaveDescription.value.trim() || (future ? futureLeaveDescription : '');
     if (description.length > descriptionLimit) {
       ui.actionHelp.textContent = '请假说明最多 200 字。';
       return;
     }
     ui.dialog.close();
-    return runLeaveRequests({ entries: [{ row, plan, calendarSlot }], description, kind, tabId,
+    return runLeaveRequests({ entries: [{ row, plan, calendarSlot, future }], description, kind, tabId,
       period: attendanceSnapshot.result.period, single: true });
   }
   ui.dialog.close();
@@ -2029,7 +2127,7 @@ const approval = createApprovalPanel({
   findCurrentSource, isBusy: () => busy, setBusy, onConnected, onConnectNeeded: showConnect,
   canContinue: () => activeView === 'approval' && awaitingLogin === null && document.hasFocus(),
 });
-const calendar = createAttendanceCalendar({ selectRow, anomalyTime, createPunchAction, createSlotLeaveAction });
+const calendar = createAttendanceCalendar({ selectRow, anomalyTime, createPunchAction, createSlotLeaveAction, createFutureLeaveAction });
 
 function refreshCurrent() {
   return activeView === 'approval' ? approval.refresh() : refresh();
@@ -2215,6 +2313,13 @@ ui.estimate.addEventListener('click', async () => {
   }
 });
 
+ui.calendarCurrent.addEventListener('click', () => switchCalendarPage(0));
+ui.calendarPrev.addEventListener('click', () => switchCalendarPage(calendarPage - 1));
+ui.calendarNext.addEventListener('click', () => switchCalendarPage(calendarPage + 1));
+ui.futureLeave.addEventListener('click', () => {
+  const tomorrow = attendanceTime(Date.now() + 86_400_000).slice(0, 10);
+  review({ operation: 'apply', futureDate: tomorrow });
+});
 ui.refresh.addEventListener('click', () => {
   if (busy) return;
   if (displayedBatch) displayedBatch.dismissed = true;
@@ -2257,6 +2362,13 @@ ui.batchStop.addEventListener('click', () => {
   renderLeaveBatch(activeBatch, '正在停止后续提交');
 });
 ui.kindChoice.addEventListener('change', updateApplicationPreview);
+ui.futureStart.addEventListener('input', () => {
+  const start = ui.futureStart.value;
+  if (start && (ui.futureEnd.value === ui.futureEnd.min || ui.futureEnd.value < start)) ui.futureEnd.value = start;
+  ui.futureEnd.min = start || ui.futureStart.min;
+  updateApplicationPreview();
+});
+ui.futureEnd.addEventListener('input', updateApplicationPreview);
 ui.calendarLeaveStart.addEventListener('input', updateApplicationPreview);
 ui.calendarLeaveEnd.addEventListener('input', updateApplicationPreview);
 ui.leaveDescription.addEventListener('input', () => {

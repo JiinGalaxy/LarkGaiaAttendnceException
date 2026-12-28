@@ -99,6 +99,18 @@ test('uses known vendor lookups, the returned leave/reason IDs, and the exact qu
   assert.equal(site.loadModule.s, './src/app.jsx');
 });
 
+test('cross-month advance leave sends the selected dates and uses only the official chargeable hours', async () => {
+  const site = fixture({ responses: { [quoteRoute]: { hour: '8', hours: 8 } } });
+  const row = { date: '2099-12-31', start: '2099-12-31 13:00', end: '2100-01-01 12:00' };
+  assert.equal((await site.call({ ...command, row })).submitted, true);
+  const [write] = site.writes();
+  for (const { params } of [site.calls.find(call => call.route === quoteRoute), write]) {
+    assert.equal(params.StartDate + ' ' + params.StartTime, row.start);
+    assert.equal(params.EndDate + ' ' + params.EndTime, row.end);
+  }
+  assert.equal(write.params.TotalHours, 8);
+});
+
 test('validates J01 and returns its review summary without any official submission during a dry run', async () => {
   const annualRow = { ...row, end: '2026-12-07 10:00' };
   const site = fixture({ newWorkflow: true, responses: {

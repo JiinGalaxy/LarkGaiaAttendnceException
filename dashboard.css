@@ -969,7 +969,22 @@ table.approval-table tbody tr.approval-holiday-row > td:first-child { box-shadow
   --calendar-min-width: 819px;
   --calendar-column-gap: 8px;
 }
-.calendar-select-all, .calendar-weekday-viewport { display: none; }
+.calendar-select-all, .calendar-weekday-viewport, .calendar-navigation { display: none; }
+[data-workbench-theme="minimal"] .calendar-navigation {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--divider);
+}
+#calendar-hint { margin-inline-end: auto; font-size: 12px; }
+#calendar-month { font-size: 14px; font-variant-numeric: tabular-nums; }
+.calendar-day-heading .calendar-future-leave {
+  font-size: 12px;
+  padding: 3px 7px;
+  border-radius: 4px;
+}
 .attendance-sticky {
   position: sticky;
   inset-block-start: 0;
@@ -1349,6 +1364,12 @@ dialog::backdrop { background: #060b1aba; }
   gap: 12px;
 }
 .calendar-leave-times label { display: grid; gap: 6px; }
+.calendar-leave-times:has(#future-start-field:not([hidden])) {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+}
+@media (max-width: 380px) {
+  .calendar-leave-times:has(#future-start-field:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+}
 .calendar-leave-times input {
   width: 100%;
   min-width: 0;
