@@ -743,29 +743,27 @@ input[type="checkbox"] { inline-size: 17px; block-size: 17px; vertical-align: mi
 }
 [data-workbench-theme="lunar"] :is(#workbench, #approval-records, #processed-records)::before { width: 61px; }
 [data-workbench-theme="lunar"] :is(#workbench, #approval-records, #processed-records)::after { opacity: .43; }
-.attendance-layout { display: grid; gap: 16px; }
-.attendance-layout > * { min-width: 0; }
 #workbench { container: attendance-workbench / inline-size; }
-.document-inspector { align-self: start; padding: 17px 18px 20px; overflow-wrap: anywhere; }
-.inspector-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.inspector-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block-end: 14px;
+  border-bottom: 1px solid var(--divider);
+}
 .inspector-heading h2 { font-size: 18px; }
-.inspector-details { display: grid; gap: 5px 12px; margin: 0; }
-.inspector-details dt { color: var(--muted); font-size: 13px; }
-.inspector-details dd { margin: 0; }
-.inspector-details dd:not(:last-child) { margin-bottom: 6px; }
-.inspector-note { color: var(--muted); font-size: 14px; white-space: pre-wrap; }
-@media (min-width: 1200px) {
-  .attendance-layout:has(> .document-inspector:not([hidden])) {
-    grid-template-columns: minmax(0, 1fr) minmax(230px, 23%);
-  }
+.inspector-details {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 14px 22px;
+  margin: 18px 0 0;
+  line-height: 1.65;
 }
-@media (min-width: 1200px) and (max-width: 1344px) {
-  [data-workbench-theme="lunar"] .attendance-layout:has(> .document-inspector:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
-  [data-workbench-theme="lunar"] .document-inspector { order: -1; }
-}
-@media (width < 1200px) {
-  .document-inspector { order: -1; }
-}
+.inspector-details dt { color: var(--muted); }
+.inspector-details dd { margin: 0; overflow-wrap: anywhere; }
+.inspector-details dd:first-of-type { font-weight: 650; }
+.inspector-note { white-space: pre-wrap; }
 
 .table-heading {
   padding: 13px 17px 12px;
@@ -811,11 +809,20 @@ td { border-top: 1px solid var(--divider); overflow-wrap: anywhere; }
 :is(.attendance-table, .approval-table) tbody tr:has(input[type="checkbox"]:checked) > td:first-child {
   box-shadow: inset 2px 0 var(--accent);
 }
-.attendance-table th:nth-child(5) { width: 38%; }
-.attendance-table th:last-child { width: 15%; }
-.attendance-selection { width: 1%; text-align: center; vertical-align: middle; }
+/* Reserve the short columns independently of the longest shift or document. */
+.attendance-table { table-layout: fixed; min-width: 820px; }
+.attendance-table :is(th, td) { padding-inline: clamp(8px, 1.15cqi, 14px); }
+.attendance-table th { white-space: nowrap; }
+.attendance-table th:nth-child(2) { width: clamp(106px, 11cqi, 134px); }
+.attendance-table th:nth-child(3) { width: clamp(120px, 14cqi, 180px); }
+.attendance-table th:nth-child(4) { width: clamp(150px, 16cqi, 200px); }
+.attendance-table th:last-child { width: clamp(174px, 17cqi, 212px); }
+.attendance-table .attendance-selection { width: 46px; padding-inline: 0; text-align: center; }
 .attendance-selection input { margin: 0; }
-.date, .interval { white-space: nowrap; }
+.date { white-space: nowrap; }
+.interval, .anomaly-types { word-break: keep-all; }
+.anomaly-types { white-space: pre-line; }
+.shift-interval { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
 .date, .interval, .form-time, #period, .approval-table td:nth-child(4), .inspector-details dd, .punch-details dd {
   font-variant-numeric: tabular-nums;
 }
@@ -825,7 +832,7 @@ td { border-top: 1px solid var(--divider); overflow-wrap: anywhere; }
 }
 .interval { color: var(--secondary-ink); }
 .row-actions .button { font-size: 12px; }
-.row-actions .muted { display: block; margin-top: 5px; }
+.row-actions .muted { display: block; margin-top: 5px; font-size: 12px; text-wrap: pretty; }
 .row-actions .punch-correction-action { display: block; margin-top: 8px; white-space: nowrap; }
 .empty { padding: 12px 18px; }
 
@@ -1166,7 +1173,9 @@ table.approval-table tbody tr.approval-holiday-row > td:first-child { box-shadow
 .calendar-anomaly-type { color: var(--warning); }
 .calendar-entry-text .muted { font-size: 11px; }
 [data-workbench-theme="minimal"] .calendar-leave:not(:disabled):hover { border-color: currentColor; }
-.calendar-history-table { min-width: 560px; }
+.calendar-history-table { min-width: 760px; }
+.calendar-history-table th { white-space: nowrap; }
+.current-approver { overflow-wrap: anywhere; }
 
 .leave-progress-entries {
   display: grid;
@@ -1311,7 +1320,7 @@ table.approval-table tbody tr.approval-holiday-row > td:first-child { box-shadow
   border-color: #904355;
 }
 
-#mac-migration, #estimate-dialog, #action-dialog, #approval-dialog, #leave-history-dialog, #transfer-settings-dialog, #calendar-batch-dialog {
+#document-inspector, #mac-migration, #estimate-dialog, #action-dialog, #approval-dialog, #leave-history-dialog, #transfer-settings-dialog, #calendar-batch-dialog {
   width: min(440px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
   padding: 22px;
@@ -1322,7 +1331,7 @@ table.approval-table tbody tr.approval-holiday-row > td:first-child { box-shadow
   background: var(--solid-panel);
   box-shadow: inset 0 1px #e9f4ff17, 0 0 0 3px #080d15af, 0 16px 50px #030711aa;
 }
-#mac-migration { width: min(510px, calc(100vw - 32px)); }
+#document-inspector, #mac-migration { width: min(510px, calc(100vw - 32px)); }
 #mac-migration form { display: grid; gap: 14px; line-height: 1.65; }
 #mac-migration code {
   padding: 10px 12px;
@@ -1342,7 +1351,7 @@ table.approval-table tbody tr.approval-holiday-row > td:first-child { box-shadow
 #estimate-values dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #estimate-values div:last-child { border-top: 1px solid var(--control-border); font-size: 1.15em; font-weight: 700; }
 #estimate-disclaimer { font-size: 13px; }
-#leave-history-dialog { width: min(760px, calc(100vw - 32px)); }
+#leave-history-dialog { width: min(960px, calc(100vw - 32px)); }
 #leave-history-dialog .calendar-history-scroll { margin-block: 15px; }
 dialog::backdrop { background: #060b1aba; }
 [data-workbench-theme="minimal"] :is(#estimate-dialog, #action-dialog, #approval-dialog, #leave-history-dialog, #transfer-settings-dialog, #calendar-batch-dialog) {
@@ -1437,7 +1446,7 @@ dialog::backdrop { background: #060b1aba; }
   .leave-batch-kind, .leave-batch-description, .leave-auto-limit, #approval-opinion, #leave-description, #punch-description {
     font-size: 16px;
   }
-  #estimate-dialog, #action-dialog, #approval-dialog, #leave-history-dialog, #transfer-settings-dialog, #calendar-batch-dialog { padding: 16px; }
+  #document-inspector, #estimate-dialog, #action-dialog, #approval-dialog, #leave-history-dialog, #transfer-settings-dialog, #calendar-batch-dialog { padding: 16px; }
 }
 @media (pointer: coarse) {
   .button, .workbench-tabs button, .calendar-leave, .calendar-punch { min-block-size: 44px; }

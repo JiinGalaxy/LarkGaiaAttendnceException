@@ -138,3 +138,49 @@ test('estimate reads only personal punch times, strips location and rejects malf
   assert.equal((await site.call({op:'daily-punches',punchDate:'2026-12-32'})).error,'UNAVAILABLE');
   assert.deepEqual(site.calls.map(row=>row.route),[sheet,day]);
 });
+
+const detailRoute = '/v5.2/History/GetMyFormDetailInfo';
+const nodeRoute = '/History/GetFormApprovalNode';
+const approverQuery = { op: 'current-approvers', processId: 'P', formType: 'PROCESSLEAVEFORM' };
+test('personal detail reads only current legacy approvers, excluding previous and future reviewers', async () => {
+  const site = fixture({ [detailRoute]: { formDetail: { ProcessId: 'P', ApproveState: 'ACTIVE',
+    ApprovalInfoList: [
+      { Approver: '上一位', FlowStatusCode: 'Complete' },
+      { Approver: '待处理甲', FlowStatusCode: 'Under Approval', Comment: 'private' },
+      { Approver: '待处理乙', FlowStatus: '审批中' },
+      { Approver: '下一位', FlowStatusCode: 'Pending for review' },
+    ] } } });
+  assert.deepEqual(await site.call(approverQuery), { ok: true, data: { names: ['待处理甲', '待处理乙'] } });
+  assert.equal(site.calls[0].params.RequestSource, 0);
+  assert.equal(site.calls.length, 1);
+});
+
+test('personal detail uses only active workflow nodes and outstanding participants', async () => {
+  const site = fixture({ [detailRoute]: { formDetail: { ProcessId: 'P', WorkItemId: 'work', ApproveState: 'COMPLETING' } },
+    [nodeRoute]: { approveHistory: [
+      { nodeStatus: 'COMPLETED', approveDetail: [{ personName: '已处理' }] },
+      { nodeStatus: 'WAIT_APPROVE', approveDetail: [
+        { personName: '已签', approveStatus: 'COMPLETED' },
+        { personName: '待会签', approveStatus: 'WAIT_APPROVE', photo: 'private' },
+        { approveDetail: [{ personName: '待会签' }, { personName: '待复核' }] },
+      ] }, { approveDetail: [{ personName: '未开始' }] }, { nodeStatus: 'endEvent' },
+    ] } });
+  assert.deepEqual(await site.call({ ...approverQuery, formType: 'ExceptionHandlingprocess', workItemId: 'work' }),
+    { ok: true, data: { names: ['待会签', '待复核'] } });
+  assert.deepEqual(site.calls[1], { method: 'GET', route: nodeRoute, params: { processId: 'P', isTransForm: false } });
+});
+
+test('no guesses for mismatched, closed, empty or unsupported approval queries', async () => {
+  const site = fixture({});
+  for (const params of [{ formType: 'OTHER' }, { processId: '../1' }]) {
+    assert.equal((await site.call({ ...approverQuery, ...params })).error, 'UNAVAILABLE');
+  }
+  assert.equal(site.calls.length, 0);
+  for (const detail of [{ ProcessId: 'other' }, { formType: 'OTHER' }, { ApproveState: 'CANCEL' }, { WorkItemId: 'other' }]) {
+    const one = fixture({ [detailRoute]: { formDetail: { ProcessId: 'P', ApprovalInfoList: [
+      { FlowStatusCode: 'Under Approval', Approver: '不应返回' }], ...detail } } });
+    const res = await one.call({ ...approverQuery, workItemId: 'work' });
+    assert.ok(res.error || res.data.ended);
+    assert.equal(one.calls.length, 1);
+  }
+});

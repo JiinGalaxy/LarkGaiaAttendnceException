@@ -170,13 +170,13 @@
           </div>
           <p id="empty" class="empty muted" hidden>本考勤周期没有异常记录。</p>
         </section>
-        <aside id="document-inspector" class="document-inspector panel" aria-labelledby="document-inspector-title" hidden>
+        <dialog id="document-inspector" aria-labelledby="document-inspector-title" closedby="any">
           <header class="inspector-heading">
             <h2 id="document-inspector-title">单据详情</h2>
-            <button id="document-inspector-close" class="button text-button compact" type="button" aria-label="关闭单据详情">关闭</button>
+            <button id="document-inspector-close" class="button secondary compact" type="button" aria-label="关闭单据详情" autofocus>关闭</button>
           </header>
-          <dl id="document-inspector-values" class="inspector-details" aria-live="polite"></dl>
-        </aside>
+          <dl id="document-inspector-values" class="inspector-details"></dl>
+        </dialog>
       </div>
     </section>
     <section id="approval-panel" role="tabpanel" aria-labelledby="approval-tab" hidden>
@@ -331,6 +331,7 @@
           <th id="history-column-2" scope="col">假别</th>
           <th scope="col">原因</th>
           <th scope="col">详细说明</th>
+          <th scope="col">当前审批人</th>
         </tr></thead>
         <tbody id="leave-history-rows"></tbody>
       </table>

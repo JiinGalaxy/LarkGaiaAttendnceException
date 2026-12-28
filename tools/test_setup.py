@@ -54,7 +54,7 @@ class SetupTests(unittest.TestCase):
             target = setup(self.root, self.crx, '0.5.16', home=self.home)
             self.assertEqual(target, self.home / 'Applications/AEOMS/Extension')
             self.assertFalse((self.root / 'Extension').exists())
-            host.assert_called_once_with(target, path_id(target), 'stable', home=self.home)
+            host.assert_called_once_with(target, path_id(target), 'stable', bundled=True, home=self.home)
             self.assertEqual(setup(self.root, self.crx, '0.5.16', home=self.home), target)
             (target / 'dashboard.mjs').write_text('changed')
             with self.assertRaises(UpdateError):
@@ -86,7 +86,7 @@ class SetupTests(unittest.TestCase):
         original = self.legacy_links()
         with patch('aeoms_setup.install_host') as host:
             self.assertEqual(self.install_mac(), self.target)
-            host.assert_called_once_with(self.target, path_id(self.target), 'stable', home=self.home)
+            host.assert_called_once_with(self.target, path_id(self.target), 'stable', bundled=True, home=self.home)
             self.assertEqual((original / 'dashboard.mjs').read_text(), '0.5.15')
             shutil.rmtree(original)
             self.assert_physical_install()
@@ -105,7 +105,7 @@ class SetupTests(unittest.TestCase):
         self.bind('other')
         with patch('aeoms_setup.install_host') as host:
             self.assertEqual(self.install_mac(), self.target)
-            host.assert_called_once_with(self.target, path_id(self.target), 'stable', home=self.home)
+            host.assert_called_once_with(self.target, path_id(self.target), 'stable', bundled=True, home=self.home)
         self.assertEqual((old / 'dashboard.mjs').read_text(), '0.5.15')
         self.assert_physical_install()
 
@@ -168,7 +168,7 @@ class SetupTests(unittest.TestCase):
         create_extension(self.target, '0.5.15')
         with patch('aeoms_setup.install_host') as host, patch('aeoms_setup.subprocess.run') as run:
             finish_mac_install(self.install_mac())
-            host.assert_called_once_with(self.target, path_id(self.target), 'stable', home=self.home)
+            host.assert_called_once_with(self.target, path_id(self.target), 'stable', bundled=True, home=self.home)
         self.assert_physical_install()
         self.assertEqual(run.call_args_list[0].args[0], ['/usr/bin/open', '-R', str(self.target)])
         self.assertEqual(run.call_args_list[1].args[0], ['/usr/bin/open', '-n', str(self.launcher), '--args', '--setup'])
@@ -209,7 +209,7 @@ precondition(Browser.chrome.dashboard(in: root.appendingPathComponent("invalid")
             target = setup(self.root, self.crx, '0.5.16', selected_root=True)
             self.assertEqual(target, self.root / 'Extension')
             self.assertEqual((previous / 'dashboard.mjs').read_text(), '0.5.15')
-            host.assert_called_once_with(target, path_id(target), 'stable', home=None)
+            host.assert_called_once_with(target, path_id(target), 'stable', bundled=True, home=None)
             self.assertEqual(setup(self.root, self.crx, '0.5.16', selected_root=True), target)
 
     def test_windows_selection_and_mixed_deployment(self):

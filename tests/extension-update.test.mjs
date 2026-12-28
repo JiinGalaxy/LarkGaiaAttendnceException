@@ -82,6 +82,12 @@ test('Mac already in Applications follows the normal signed update path without 
   assert.deepEqual(events, ['macLocation', 'install', 'reload 0.5.22']);
 });
 
+test('Mac ZIP registered in a permanent custom directory updates in place', async t => {
+  const { button, events } = await macBadge(t, { location: 'bundle' });
+  await button.click();
+  assert.deepEqual(events, ['macLocation', 'install', 'reload 0.5.22']);
+});
+
 test('Mac legacy detection starts migration even if current and does not update the old copy', async t => {
   const { button, events, tabsOpened } = await macBadge(t, { location: 'legacy', published: '0.5.21' });
   assert.deepEqual(events, []);

@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import tempfile
 from urllib.request import urlopen
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 from aeoms_update_package import write_verified_release
 from package_release import PROJECT
@@ -46,7 +46,7 @@ def windows(work, payload, cache, dist, version):
     subprocess.run(['makensis', '-V2', '-INPUTCHARSET', 'UTF8', f'-DVERSION={version}',
                     f'-DOUTPUT={dist / "AEOMS-Setup.exe"}', f'-DPAYLOAD={payload}',
                     str(TEMPLATES / 'windows.nsi')], cwd=work, check=True)
-    shutil.rmtree(runtime)
+    runtime.rename(work / 'win-runtime')
 
 
 def mac_app(work, payload, version, signing):
@@ -136,6 +136,34 @@ def verify_extension_files(verified, archive):
             raise ValueError('扩展 ZIP 与签名 CRX 的文件不一致，请重新打包。')
 
 
+def bundle_zip(work, payload, verified, target):
+    """Keep native programs outside the browser-loaded, replaceable Extension tree."""
+    runtimes = {'runtime': work / 'win-runtime', 'aarch64': payload / 'aarch64', 'x86_64': payload / 'x86_64'}
+    for name, path in runtimes.items():
+        executable = path / ('python.exe' if name == 'runtime' else 'bin/python3.13')
+        if not executable.is_file() or executable.is_symlink():
+            raise ValueError('缺少更新助手运行环境 ' + name)
+
+    def add_tree(archive, source, destination):
+        for path in sorted(source.rglob('*')):
+            if path.is_symlink() or not path.is_file() or path.name == '.DS_Store' or '__pycache__' in path.parts:
+                continue
+            archive.write(path, destination + '/' + path.relative_to(source).as_posix())
+
+    with ZipFile(target, 'w', compression=ZIP_DEFLATED, compresslevel=8) as archive:
+        add_tree(archive, verified, 'AEOMS/Extension')
+        for module in MODULES:
+            archive.write(payload / 'tools' / module, 'AEOMS/Updater/tools/' + module)
+        for name, path in runtimes.items():
+            add_tree(archive, path, 'AEOMS/Updater/' + name)
+        for filename, label, mode in [('enable.cmd', 'Windows.cmd', 0o644), ('enable.command', 'macOS.command', 0o755)]:
+            info = ZipInfo('AEOMS/启用一键更新-' + label)
+            info.create_system = 3
+            info.external_attr = (0o100000 | mode) << 16
+            text = (TEMPLATES / filename).read_text(encoding='utf-8')
+            archive.writestr(info, text.replace('\n', '\r\n') if label.endswith('.cmd') else text)
+
+
 def build(dist, cache, signing, *, unsigned_release=False):
     if signing and unsigned_release:
         raise ValueError('请选择一种安装包签名方式。')
@@ -154,20 +182,21 @@ def build(dist, cache, signing, *, unsigned_release=False):
         payload = work / 'payload'
         (payload / 'tools').mkdir(parents=True)
         crx = dist / (PROJECT + '.crx')
-        with tempfile.TemporaryDirectory() as verified:
-            write_verified_release(crx.read_bytes(), version, Path(verified))
-            verify_extension_files(Path(verified), dist / (PROJECT + '.zip'))
+        verified = work / 'verified'
+        verified.mkdir()
+        write_verified_release(crx.read_bytes(), version, verified)
+        verify_extension_files(verified, dist / (PROJECT + '.zip'))
         for file in (crx, dist / 'version.json'):
             shutil.copy2(file, payload)
         for module in (*MODULES, 'aeoms_setup.py'):
             shutil.copy2(TOOLS / module, payload / 'tools')
-        for file in (crx, dist / (PROJECT + '.zip')):
-            shutil.copy2(file, staged)
+        shutil.copy2(crx, staged)
         with ZipFile(staged / 'AEOMS-local-updater.zip', 'w', compression=8) as archive:
             for module in MODULES:
                 archive.write(TOOLS / module, 'tools/' + module)
         windows(work, payload, cache, staged, version)
         macos(work, payload, cache, staged, version, signing)
+        bundle_zip(work, payload, verified, staged / (PROJECT + '.zip'))
         if signing:
             print('请在审批记录中留存 Windows 待签名文件 SHA-256', digest(staged / 'AEOMS-Setup.exe'))
         else:

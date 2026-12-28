@@ -20,7 +20,7 @@ import {
   buildAttendanceRows, findLeaveConflicts, hasCalendarSlotException, hasCalendarSlotLeave, hasPendingLeaveForPunch, leaveDescription,
   attendanceTime, calendarPagePeriod, defaultLateTransferLimit, lateTransferLimits, planCalendarLeavePeriod, planFutureLeave,
   planLateTransfers, planLeavePeriod,
-  punchActionTimes, punchCorrectionTimes, punchFormsAt, punchFormsForRow, isEffectivePunch, sortProcessingForms, STATUS_LABELS,
+  punchActionTimes, punchCorrectionTimes, punchFormsAt, punchFormsForRow, isEffectivePunch, isPendingLeave, sortProcessingForms, STATUS_LABELS,
 } from './we-time-model.mjs';
 import { createApprovalPanel } from './approval-panel.mjs';
 import { mountTransferSettings, readTransferRules, reviewTransferReasons } from './transfer-reasons.mjs';
@@ -243,35 +243,63 @@ function statusLabel(status) {
 function closeDocumentInspector(returnFocus = false) {
   const trigger = inspectedDocumentButton;
   inspectedDocumentButton = null;
-  ui.inspector.hidden = true;
+  if (ui.inspector.open) ui.inspector.close();
   ui.inspectorValues.replaceChildren();
   if (trigger) {
     trigger.setAttribute('aria-expanded', 'false');
-    if (returnFocus && trigger.isConnected !== false) trigger.focus();
+    if (returnFocus && trigger.isConnected !== false) trigger.focus({ preventScroll: true });
   }
 }
 
-function documentDetailsButton({ title, status, time, reason, description }) {
+async function currentApprovers(form, punch) {
+  const missing = '暂未获取，请在 WE-Time 核对';
+  if (!isPendingLeave(form)) return STATUS_LABELS[form.status] ? '流程已结束' : missing;
+  const processId = form.processId || (punch && form.id);
+  const tabId = snapshotTabId;
+  if (!processId || tabId === null) return missing;
+  try {
+    const source = await findCurrentSource();
+    if (!source || source.id !== tabId) return missing;
+    const query = {
+      op: 'current-approvers', processId, workItemId: form.workItemId ?? '',
+      formType: punch ? 'ExceptionHandlingprocess' : 'PROCESSLEAVEFORM', expiresAt: Date.now() + 8000,
+    };
+    const result = await waitForSourceResult(runInSource(source, attendanceReadRequest,
+      [query], { world: 'MAIN', background: true }), 8000, () => null);
+    if (!result?.ok || snapshotTabId !== tabId) return missing;
+    if (result.data?.ended) return '流程已结束';
+    return result.data?.names?.join('、') || missing;
+  } catch {
+    return missing;
+  }
+}
+
+function approverField(tag, form, punch) {
+  const field = element(tag, '正在查询…', 'current-approver');
+  field.setAttribute('aria-live', 'polite');
+  void currentApprovers(form, punch).then(value => { field.textContent = value; });
+  return field;
+}
+
+function documentDetailsButton({ title, form, punch = false, time, reason, description }) {
   const trigger = button('详情', 'text-button');
   trigger.setAttribute('aria-label', '查看' + title + '详情');
   trigger.setAttribute('aria-controls', 'document-inspector');
+  trigger.setAttribute('aria-haspopup', 'dialog');
   trigger.setAttribute('aria-expanded', 'false');
   trigger.addEventListener('click', () => {
-    const wasOpen = inspectedDocumentButton === trigger;
-    closeDocumentInspector();
-    if (wasOpen) return;
+    if (ui.inspector.open) return;
 
-    const fields = [['单据', title], ['状态', statusLabel(status)], ['时间', time]];
+    const fields = [['单据', title], ['状态', statusLabel(form.status)], ['当前审批人', approverField('dd', form, punch)], ['时间', time]];
     if (reason) fields.push(['异常原因', reason]);
     fields.push(['详细说明', description?.trim() || '—']);
     ui.inspectorValues.replaceChildren(...fields.flatMap(([label, value]) => [
       element('dt', label),
-      element('dd', value, label === '详细说明' ? 'inspector-note' : ''),
+      typeof value === 'string' ? element('dd', value, label === '详细说明' ? 'inspector-note' : '') : value,
     ]));
     inspectedDocumentButton = trigger;
     trigger.setAttribute('aria-expanded', 'true');
-    ui.inspector.hidden = false;
-    ui.inspector.scrollIntoView({ block: 'nearest' });
+    ui.inspector.showModal();
   });
   return trigger;
 }
@@ -302,7 +330,7 @@ function leaveProcessingCard(form, date) {
   const card = processingCard(form.type, form.status, `${displayInterval(form.start, form.end, date)} · ${relation}`);
   if (canWithdraw(form)) card.details.append(button('撤销', 'text-button', () => review({ operation: 'withdraw', form })));
   card.details.append(documentDetailsButton({
-    title: form.type, status: form.status, time: displayInterval(form.start, form.end), description: form.description,
+    title: form.type, form, time: displayInterval(form.start, form.end), description: form.description,
   }));
   if (typeof form.description === 'string' && form.description.trim()) {
     card.item.append(element('p', `详细说明 · ${form.description}`, 'form-note'));
@@ -314,7 +342,7 @@ function punchProcessingCard(form) {
   const title = form.time === '09:00' ? '上班补卡申请' : '下班补卡申请';
   const card = processingCard(title, form.status, `补卡时间 ${form.time}`);
   card.details.append(documentDetailsButton({
-    title, status: form.status, time: `${form.date} ${form.time}`, reason: form.reason, description: form.description,
+    title, form, punch: true, time: `${form.date} ${form.time}`, reason: form.reason, description: form.description,
   }));
   if (form.reason) card.item.append(element('p', `原因「${form.reason}」`, 'form-note'));
   if (form.description) card.item.append(element('p', form.description, 'form-note'));
@@ -822,11 +850,19 @@ function selectRow(row, { showShiftLeave = true, conflict = '' } = {}) {
   return checkbox;
 }
 
-function anomalyTime(row, { showShiftLeave = true } = {}) {
-  const time = !row.start && row.scheduledPunch
+function anomalyTime(row) {
+  return !row.start && row.scheduledPunch
     ? '应打卡 ' + row.scheduledPunch
     : displayInterval(row.start, row.end, row.date);
-  return showShiftLeave && row.shiftLeave ? time + ` · 拟请假 ${displayInterval(row.shiftLeave.start, row.shiftLeave.end, row.date)}` : time;
+}
+
+function intervalCell(row) {
+  const cell = element('td', anomalyTime(row), 'interval');
+  if (row.shiftLeave) {
+    const shift = displayInterval(row.shiftLeave.start, row.shiftLeave.end, row.date);
+    cell.append(element('span', '拟请假 ' + shift, 'shift-interval'));
+  }
+  return cell;
 }
 
 function syncAttendanceLayout() {
@@ -840,7 +876,7 @@ function syncAttendanceLayout() {
   ui.attendanceCalendar.hidden = !showCalendar;
   ui.empty.hidden = showCalendar || hasRows;
   ui.table.hidden = !showCalendar && !hasRows;
-  if (showCalendar && !ui.inspector.hidden) closeDocumentInspector();
+  if (showCalendar && ui.inspector.open) closeDocumentInspector();
 }
 
 function renderCalendar({ rows, result: { period, forms } }, tabId) {
@@ -894,8 +930,8 @@ function showResults(snapshot, tabId, { loading, failed } = {}) {
     line.append(
       selection,
       element('td', row.date, 'date'),
-      element('td', anomalyTime(row), 'interval'),
-      element('td', row.types.join('、')),
+      intervalCell(row),
+      element('td', row.types.join('\n'), 'anomaly-types'),
       processingCell(row, punches, punchIncomplete, { loading, failed, historyId: `processing-history-${index}` }),
       applyCell(row, tabId, forms, conflict),
     );
@@ -2170,7 +2206,7 @@ const approval = createApprovalPanel({
   canContinue: () => activeView === 'approval' && awaitingLogin === null && document.hasFocus(),
 });
 const calendar = createAttendanceCalendar({
-  selectRow, anomalyTime, createPunchAction, createSlotLeaveAction, createFutureLeaveAction, punchSlotState,
+  selectRow, anomalyTime, createPunchAction, createSlotLeaveAction, createFutureLeaveAction, punchSlotState, approverField,
 });
 
 function refreshCurrent() {
@@ -2322,6 +2358,10 @@ chrome.storage.onChanged?.addListener((changes, area) => {
   }
 });
 ui.inspectorClose.addEventListener('click', () => closeDocumentInspector(true));
+ui.inspector.addEventListener('cancel', event => {
+  event.preventDefault();
+  closeDocumentInspector(true);
+});
 ui.connect.addEventListener('click', connect);
 byId('estimate-close').addEventListener('click', () => ui.estimateDialog.close());
 ui.estimate.addEventListener('click', async () => {

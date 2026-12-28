@@ -151,6 +151,8 @@ export async function readPunchRecordsApi(request, candidates, { dates, forDispl
       const reason = forDisplay && (detailText(row.Reason) ?? detailText(headReason));
       const description = forDisplay && (detailText(row.ReasonDetail) ?? detailText(headDescription));
       punchForms.push({ id, date, time, status, ...(direction ? { direction } : {}),
+        ...(forDisplay && id !== processId ? { processId } : {}),
+        ...(forDisplay && workItemId ? { workItemId } : {}),
         ...(Number.isFinite(createdAt) ? { createdAt } : Number.isSafeInteger(sourceOrder) ? { sourceOrder } : {}),
         ...(reason ? { reason } : {}), ...(description ? { description } : {}) });
     }

@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 from urllib.request import Request
 
 from aeoms_local_update import (
-    HOST_NAME, MAX_MESSAGE_BYTES, ReleaseRedirect, UpdateError, download_release, handle_message,
+    HOST_NAME, MAX_MESSAGE_BYTES, ReleaseRedirect, UpdateError, download_release, enable_bundle, handle_message,
     install_host, install_update, path_id, read_message, recover_interrupted_windows_swap,
     register_windows_host, swap_windows_directories, windows_launcher, windows_swap_journal, write_message,
 )
@@ -36,6 +36,63 @@ class LocalUpdaterTest(unittest.TestCase):
         self.extension_id = path_id(self.extension)
         self.origin = f'chrome-extension://{self.extension_id}/'
         self.config = {'extensionDirectory': str(self.extension), 'extensionId': self.extension_id}
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS browser registration')
+    def test_zip_uses_sibling_host_and_survives_an_update(self):
+        folder = self.parent / '测试 路径' / 'AEOMS'
+        tools = folder / 'Updater/tools'
+        tools.mkdir(parents=True)
+        for module in ('aeoms_local_update.py', 'aeoms_update_package.py', 'package_release.py'):
+            (tools / module).write_bytes(Path(__file__).with_name(module).read_bytes())
+        directory = folder / 'Extension'
+        create_extension(directory, '0.5.7')
+        home = self.parent / 'home'
+        extension_id = path_id(directory)
+        host = folder / 'Updater' / extension_id
+        with patch('aeoms_local_update.__file__', str(tools / 'aeoms_local_update.py')):
+            self.assertEqual(enable_bundle(home=home), directory)
+            install_update(directory, '0.5.7', '0.5.8', download=self.fake_download, unpack=self.fake_unpack)
+            self.assertEqual(enable_bundle(home=home), directory)
+        config = json.loads((host / 'local-update.json').read_bytes())
+        result = handle_message(config, f'chrome-extension://{extension_id}/', {'operation': 'macLocation'})
+        self.assertEqual(result, {'ok': True, 'version': '0.5.8', 'location': 'bundle'})
+        for browser in ('Microsoft Edge', 'Google/Chrome'):
+            path = home / 'Library/Application Support' / browser / 'NativeMessagingHosts' / (HOST_NAME + '.json')
+            manifest = json.loads(path.read_bytes())
+            self.assertEqual(manifest['path'], str(host / 'launch'))
+            self.assertEqual(manifest['allowed_origins'], [f'chrome-extension://{extension_id}/'])
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'simulate a Windows drive on a test Mac')
+    def test_windows_bundle_binds_only_the_selected_browser_and_uses_local_runtime(self):
+        directory = self.parent / 'Extension'
+        create_extension(directory, '0.5.7')
+        python = str(self.parent / 'Updater/runtime/python.exe')
+        with patch('aeoms_local_update.sys.platform', 'win32'), patch('aeoms_local_update.sys.executable', python), \
+                patch.object(type(directory), 'drive', 'D:'), patch('aeoms_local_update.host_lock'), \
+                patch('aeoms_local_update.register_windows_host') as register:
+            extension_id = path_id(directory)
+            registration = install_host(directory, extension_id, 'stable', bundled=True, windows_browsers=('Chrome',))
+        host = self.parent / 'Updater' / extension_id
+        self.assertEqual(registration, host / (HOST_NAME + '.json'))
+        register.assert_called_once_with(registration, ('Chrome',))
+        self.assertIn(python, (host / 'launch.cmd').read_text())
+        self.assertEqual(json.loads(registration.read_bytes())['path'], str(host / 'launch.cmd'))
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS browser registration')
+    def test_rejects_redirected_bundle_before_registration(self):
+        target = self.parent / 'Extension'
+        create_extension(target, '0.5.7')
+        directory = self.parent / 'Updater'
+        directory.symlink_to(self.extension)
+        with self.assertRaises(UpdateError):
+            install_host(target, path_id(target), 'stable', bundled=True, home=self.parent)
+        directory.unlink()
+        host = directory / path_id(target)
+        host.mkdir(parents=True)
+        (host / 'launch').symlink_to(target / 'dashboard.mjs')
+        with self.assertRaises(UpdateError):
+            install_host(target, path_id(target), 'stable', bundled=True, home=self.parent)
+        self.assertEqual((target / 'dashboard.mjs').read_text(), '0.5.7')
 
     def backups(self):
         return list(self.parent.glob('.aeoms-update-*'))

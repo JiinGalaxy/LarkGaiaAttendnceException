@@ -62,9 +62,16 @@ class InstallerBuildTests(unittest.TestCase):
 
         def windows(work, payload, cache, staged, version):
             (staged / 'AEOMS-Setup.exe').write_bytes(b'windows')
+            (work / 'win-runtime').mkdir()
+            (work / 'win-runtime/python.exe').write_bytes(b'python')
 
         def macos(work, payload, cache, staged, version, signing):
             self.assertIsNone(signing)
+            for cpu in ('x86_64', 'aarch64'):
+                runtime = payload / cpu / 'bin/python3.13'
+                runtime.parent.mkdir(parents=True)
+                runtime.write_bytes(b'python')
+                runtime.chmod(0o755)
             (staged / 'AEOMS-Setup.pkg').write_bytes(b'macos')
             (staged / 'AEOMS-Migrate.pkg').write_bytes(b'mac migration')
 
@@ -78,6 +85,17 @@ class InstallerBuildTests(unittest.TestCase):
         self.assertIn('AEOMS-Migrate.pkg', ASSETS)
         self.assertEqual((release / 'SHA256SUMS.txt').read_text().splitlines(),
                          [f'{digest(release / name)}  {name}' for name in ASSETS])
+        with ZipFile(release / (PROJECT + '.zip')) as archive:
+            self.assertEqual(archive.read('AEOMS/Extension/manifest.json'), self.manifest)
+            self.assertEqual([f for f in archive.namelist() if f.startswith('AEOMS/Extension/')],
+                             ['AEOMS/Extension/manifest.json'])
+            for module in builders.MODULES:
+                self.assertEqual(archive.read('AEOMS/Updater/tools/' + module), (builders.TOOLS / module).read_bytes())
+            self.assertIn(b'\r\n', archive.read('AEOMS/启用一键更新-Windows.cmd'))
+            self.assertIn(b'%~dp0Updater\\runtime\\python.exe', archive.read('AEOMS/启用一键更新-Windows.cmd'))
+            self.assertIn('AEOMS/Updater/runtime/python.exe', archive.namelist())
+            for name in ('启用一键更新-macOS.command', 'Updater/x86_64/bin/python3.13', 'Updater/aarch64/bin/python3.13'):
+                self.assertTrue(archive.getinfo('AEOMS/' + name).external_attr >> 16 & 0o100)
         with ZipFile(release / 'AEOMS-local-updater.zip') as archive:
             self.assertEqual(archive.namelist(), ['tools/' + name for name in builders.MODULES])
 

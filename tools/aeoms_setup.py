@@ -99,7 +99,7 @@ def install_mac(root, package, version, home):
             staged = staging / entry.name
             staged.rename(entry)
             rollback.callback(entry.rename, staged)
-        install_host(target, path_id(target), 'stable', home=home)
+        install_host(target, path_id(target), 'stable', bundled=True, home=home)
         rollback.pop_all()
     return target
 
@@ -134,7 +134,7 @@ def setup(root, package, version, *, home=None, selected_root=False, windows_bro
                 write_verified_release(artifact, version, stage)
                 stage.rename(target)
         options = {} if windows_browsers is None else {'windows_browsers': windows_browsers}
-        install_host(target, path_id(target), 'stable', home=home, **options)
+        install_host(target, path_id(target), 'stable', bundled=True, home=home, **options)
         return target
 
 
@@ -195,7 +195,7 @@ def main():
     windows = sys.platform == 'win32'
     if not windows and (sys.platform != 'darwin' or os.geteuid() == 0):
         raise UpdateError('USER', '请以当前用户身份安装。')
-    # The Windows payload lives under <chosen directory>/Setup/<version>.
+    # The Windows payload lives under <chosen directory>/Updater/<version>.
     root = bundle.parent.parent if windows else (Path.home() / 'Library/Application Support').resolve() / 'AEOMS'
     if root.is_symlink() or root.resolve() != root:
         raise UpdateError('INVALID_TARGET', '请检查 AEOMS 安装目录。')

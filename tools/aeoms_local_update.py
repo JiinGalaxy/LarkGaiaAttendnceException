@@ -263,8 +263,9 @@ def handle_message(config, origin, message, *, install=install_update):
         if sys.platform == 'darwin' and message == {'operation': 'macLocation'}:
             # Never disclose the account name or accept a path from the extension.
             target = mac_app_folder() / 'Extension'
+            location = 'bundle' if config.get('bundle') is True else 'legacy'
             return {'ok': True, 'version': installed_version(directory),
-                    'location': 'applications' if directory == target else 'legacy'}
+                    'location': 'applications' if directory == target else location}
         if message == {'operation': 'status'}:
             if sys.platform == 'win32':
                 recover_interrupted_windows_swap(directory)
@@ -368,11 +369,30 @@ def register_windows_host(registration, browsers=tuple(WINDOWS_BROWSERS)):
             winreg.SetValueEx(key, '', 0, winreg.REG_SZ, str(registration))
 
 
-def install_host(directory, extension_id, channel, *, home=None, windows_browsers=tuple(WINDOWS_BROWSERS)):
+def bundled_host(directory, extension_id):
+    # Extension is atomically replaced on update. The native host must survive that swap.
+    updater = directory.parent / 'Updater'
+    host = updater / extension_id
+    if directory.name != 'Extension' or directory.resolve() != directory or host.resolve() != host:
+        raise UpdateError('INVALID_TARGET', '请保留原有的 Extension 和 Updater 文件夹，不能使用链接。')
+    for path in (updater, host):
+        if path.is_symlink() or (path.exists() and not path.is_dir()):
+            raise UpdateError('INVALID_TARGET', '更新助手目录不可用。')
+    if host.exists():
+        for entry in host.iterdir():
+            if (not entry.is_file() or entry.is_symlink() or entry.stat().st_nlink > 1 or
+                    getattr(entry.lstat(), 'st_file_attributes', 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+                raise UpdateError('INVALID_TARGET', '更新助手目录中存在链接或非普通文件。')
+    return host
+
+
+def install_host(directory, extension_id, channel, *, home=None, bundled=False, windows_browsers=tuple(WINDOWS_BROWSERS)):
     if sys.platform not in {'darwin', 'win32'}:
         raise UpdateError('UNSUPPORTED', '本机更新助手支持 Windows 和 macOS 上的 Edge 与 Chrome。')
     if sys.version_info < (3, 9):
         raise UpdateError('UNSUPPORTED', '安装本机更新助手需要 Python 3.9 或更新版本。')
+    if bundled and directory.resolve() != directory:
+        raise UpdateError('INVALID_TARGET', '插件目录不能是链接。')
     directory = directory.expanduser().resolve()
     if not EXTENSION_ID.fullmatch(extension_id) or path_id(directory) != extension_id:
         raise UpdateError('BINDING_MISMATCH', '目录与浏览器显示的扩展 ID 不一致，请核对后重试。')
@@ -382,7 +402,6 @@ def install_host(directory, extension_id, channel, *, home=None, windows_browser
         default_local = (home or Path.home()) / 'AppData' / 'Local'
         local = Path(os.environ.get('LOCALAPPDATA', default_local)).resolve()
         host_directory = local / 'AEOMS' / 'EdgeLocalUpdate' / extension_id
-        registrations = [host_directory / (HOST_NAME + '.json')]
     else:
         library = (home or Path.home()) / 'Library' / 'Application Support'
         edge_directory = library / ('Microsoft Edge' + CHANNELS[channel])
@@ -390,6 +409,10 @@ def install_host(directory, extension_id, channel, *, home=None, windows_browser
         registrations = [edge_directory / 'NativeMessagingHosts' / (HOST_NAME + '.json')]
         if channel == 'stable':
             registrations.append(library / 'Google/Chrome/NativeMessagingHosts' / (HOST_NAME + '.json'))
+    if bundled:
+        host_directory = bundled_host(directory, extension_id)
+    if sys.platform == 'win32':
+        registrations = [host_directory / (HOST_NAME + '.json')]
     if any(path.resolve().is_relative_to(directory) for path in [host_directory, *registrations]):
         raise UpdateError('INVALID_TARGET', '本机更新助手必须与插件安装目录分开。')
     if sys.platform != 'win32' or not windows_swap_journal(directory).exists():
@@ -408,8 +431,10 @@ def install_host(directory, extension_id, channel, *, home=None, windows_browser
             if source.resolve() != target.resolve():
                 shutil.copyfile(source, target)
                 target.chmod(0o600)
-        write_config(host_directory / 'local-update.json',
-                     {'extensionDirectory': str(directory), 'extensionId': extension_id})
+        config = {'extensionDirectory': str(directory), 'extensionId': extension_id}
+        if bundled:
+            config['bundle'] = True
+        write_config(host_directory / 'local-update.json', config)
         if sys.platform == 'win32':
             launcher = host_directory / 'launch.cmd'
             python = Path(sys.executable)
@@ -433,18 +458,34 @@ def install_host(directory, extension_id, channel, *, home=None, windows_browser
     return registrations[0]
 
 
+def enable_bundle(*, home=None):
+    updater = Path(__file__).resolve().parents[1]
+    if updater.name != 'Updater' or Path(__file__).parent.name != 'tools':
+        raise UpdateError('INVALID_TARGET', '请完整解压一体化 ZIP 后，从 AEOMS 文件夹中启用一键更新。')
+    directory = updater.parent / 'Extension'
+    install_host(directory, path_id(directory), 'stable', home=home, bundled=True)
+    return directory
+
+
 def main(arguments):
     if arguments and arguments[0] == 'serve':
         serve(arguments[1] if len(arguments) == 2 else '', Path(__file__).resolve().parent)
         return
     parser = argparse.ArgumentParser(description='为解压版 AEOMS 安装 Edge 和 Chrome 本机更新助手。')
     commands = parser.add_subparsers(dest='operation', required=True)
+    commands.add_parser('enable', help='启用一体化 ZIP 中的更新助手')
     install = commands.add_parser('install', help='绑定已有的插件安装目录')
     install.add_argument('--extension-directory', type=Path, required=True)
     install.add_argument('--extension-id', required=True)
     install.add_argument('--channel', choices=CHANNELS, default='stable')
     options = parser.parse_args(arguments)
     try:
+        if options.operation == 'enable':
+            directory = enable_bundle()
+            print('已为当前用户的 Edge 和 Chrome 启用更新助手。请在浏览器中加载以下文件夹：')
+            print(directory)
+            print('首次点击工作台版本号时，请按浏览器提示授权。')
+            return
         install_host(options.extension_directory, options.extension_id, options.channel)
     except (OSError, UpdateError) as error:
         parser.exit(1, str(error) + '\n')

@@ -53,7 +53,7 @@ if (await supportsLocalUpdate(chrome.runtime, chrome.permissions)) {
         localUpdateStatus.textContent = `更新助手已连接到 v${result.version}。有新版时，点击工作台版本号即可安装。`;
       }
     } catch {
-      localUpdateStatus.textContent = '暂时无法连接更新助手。请确认已安装并绑定后重试。';
+      localUpdateStatus.textContent = '无法连接更新助手。ZIP 用户请先运行 AEOMS 文件夹中的「启用一键更新」。使用安装包的用户可重新安装以修复连接。';
     } finally {
       enableLocalUpdate.disabled = false;
     }

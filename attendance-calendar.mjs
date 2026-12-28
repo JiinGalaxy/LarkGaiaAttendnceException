@@ -14,7 +14,7 @@ function documentState(forms, name) {
   return { label, tone: 'retired' };
 }
 
-function historyRow(form, punch) {
+function historyRow(form, punch, approverField) {
   const line = element('tr');
   const date = punch ? form.date : form.start.slice(0, 10);
   const isSameDay = !punch && form.end.slice(0, 10) === date;
@@ -28,11 +28,12 @@ function historyRow(form, punch) {
     kind,
     element('td', form.reason || '—'),
     element('td', form.description || '—'),
+    approverField('td', form, punch),
   );
   return line;
 }
 
-export function createAttendanceCalendar({ selectRow, anomalyTime, createPunchAction, createSlotLeaveAction, createFutureLeaveAction, punchSlotState }) {
+export function createAttendanceCalendar({ selectRow, anomalyTime, createPunchAction, createSlotLeaveAction, createFutureLeaveAction, punchSlotState, approverField }) {
   const rows = document.getElementById('calendar-rows');
   const calendarScroll = document.getElementById('calendar-scroll');
   const weekdayAxis = document.getElementById('calendar-weekday-axis');
@@ -65,7 +66,7 @@ export function createAttendanceCalendar({ selectRow, anomalyTime, createPunchAc
       title.textContent = `${date} ${slot}的${punch ? '补卡申请' : name}`;
       const labels = punch ? ['补卡时间', '方向', '单据'] : ['开始时间', '结束时间', '假别'];
       labels.forEach((value, index) => { document.getElementById('history-column-' + index).textContent = value; });
-      historyRows.replaceChildren(...forms.map(form => historyRow(form, punch)));
+      historyRows.replaceChildren(...forms.map(form => historyRow(form, punch, approverField)));
       dialog.showModal();
     });
     return button;
@@ -75,13 +76,12 @@ export function createAttendanceCalendar({ selectRow, anomalyTime, createPunchAc
     const selectable = calendarSlot && row.canApply;
     const item = element(selectable ? 'label' : 'div', '', 'calendar-entry');
     const summary = element('span', '', 'calendar-entry-text');
-    const options = { showShiftLeave: false };
     summary.append(element('span', row.types.join('、'), 'calendar-anomaly-type'));
     if (row.start || !scheduledPunch || row.scheduledPunch !== scheduledPunch) {
-      summary.append(element('span', anomalyTime(row, options), 'muted'));
+      summary.append(element('span', anomalyTime(row), 'muted'));
     }
     if (selectable) {
-      const checkbox = selectRow(row, options);
+      const checkbox = selectRow(row, { showShiftLeave: false });
       checkbox.dataset.calendarDate = calendarSlot.date;
       checkbox.dataset.calendarTime = calendarSlot.time;
       checkbox.dataset.calendarFullShift = String(calendarSlot.fullShift);

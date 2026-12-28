@@ -4,39 +4,39 @@
 
 AEOMS 是一款浏览器扩展，用于处理 WE-Time 考勤异常、请假、补卡和审批。扩展复用飞书官方登录，不索取密码。接口不可用时，会通过已登录的 WE-Time 标签页核对或补齐。请先确认你的组织允许安装第三方扩展。
 
-## 本次更新（beta 0.5.23）
+## 本次更新（beta 0.5.24）
 
 [下载与安装](#安装与连接) · [Windows 安装](#windows-安装) · [macOS 安装](#macos-安装) · [ZIP 备用安装](#zip-备用安装) · [在浏览器中加载扩展](#在浏览器中加载扩展) · [设置一键更新](#4-在工作台启用一键更新)
 
-- 修复「极简」日历漏显示补卡申请的问题。同一时段有审核中的补卡和已撤销的请假单时，可以分别点开两张单据查看详情。
-- 列表和日历会同时停用已有有效补卡的时段。该时段不能再补卡或请假，也不会被「全选未处理」和「一键调休」选中。
-- 提交异常请假前会重新核对补卡。批量任务会跳过已有有效补卡或补卡记录未读齐的时段，继续处理其他申请。
+- 在「异常处理」中点自己提交的请假单或补卡申请，可以查看「当前审批人」。多人同时审批时会列出所有待审批人的姓名。
+- 「蓝光舰桥」和「月面终端」改用弹窗显示详情。打开时表格保持原宽，关闭后回到刚才查看的那一行。
+- 一体化 ZIP 自带更新助手和运行环境。首次运行对应系统的「启用一键更新」即可注册助手，无需另装 Python 或填写扩展 ID。EXE 和 PKG 会在安装时自动注册。
 
 ## 安装与连接
 
 如果公司已部署 AEOMS，请先到浏览器的扩展列表查看，避免重复安装。自行安装时，从下表选择一个下载包。固德威员工可直接用自己的飞书账号登录，无需填写企业代码和飞书应用 ID。
 
-| 安装方式 | 下载 0.5.23 | 更新助手 |
+| 安装方式 | 下载 0.5.24 | 更新助手 |
 | --- | --- | --- |
 | [Windows x64](#windows-安装) | [AEOMS-Setup.exe][windows-setup] | 已包含，支持 Edge 和 Chrome |
 | [macOS（Apple 芯片和 Intel）](#macos-安装) | [AEOMS-Setup.pkg][mac-setup] | 已包含，支持 Edge 和 Chrome |
-| [ZIP 备用安装（两个系统通用）](#zip-备用安装) | [LarkGaiaAttendnceException.zip][extension-zip] | 可手动更新，按需另装助手 |
+| [ZIP 备用安装（两个系统通用）](#zip-备用安装) | [LarkGaiaAttendnceException.zip][extension-zip] | 自带助手，首次双击启用 |
 
-[windows-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.23/AEOMS-Setup.exe
+[windows-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.24/AEOMS-Setup.exe
 [history-patch]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.17/AEOMS-0.5.17-history-fix.zip
-[mac-migrate]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.23/AEOMS-Migrate.pkg
-[mac-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.23/AEOMS-Setup.pkg
-[extension-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.23/LarkGaiaAttendnceException.zip
-[updater-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.23/AEOMS-local-updater.zip
-[checksums]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.23/SHA256SUMS.txt
+[mac-migrate]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.24/AEOMS-Migrate.pkg
+[mac-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.24/AEOMS-Setup.pkg
+[extension-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.24/LarkGaiaAttendnceException.zip
+[updater-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.24/AEOMS-local-updater.zip
+[checksums]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.24/SHA256SUMS.txt
 
 > [!IMPORTANT]
-> Windows 安装包尚未签名，macOS 安装包尚未取得 Apple Developer ID 签名和公证。请从[本项目的发行页](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/tag/v0.5.23)下载，核对文件后再打开。若校验不符、系统报告恶意软件或文件损坏，请停止安装并联系 IT。请勿关闭系统安全防护或绕过公司策略。
+> Windows 安装包尚未签名，macOS 安装包尚未取得 Apple Developer ID 签名和公证。请从[本项目的发行页](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/tag/v0.5.24)下载，核对文件后再打开。若校验不符、系统报告恶意软件或文件损坏，请停止安装并联系 IT。请勿关闭系统安全防护或绕过公司策略。
 
 <details>
 <summary>点击查看如何核对下载文件的 SHA-256</summary>
 
-下载 [0.5.23 校验清单][checksums]。Windows、macOS、迁移工具、扩展 ZIP、CRX 和更新助手共用这份清单。
+下载 [0.5.24 校验清单][checksums]。Windows、macOS、迁移工具、扩展 ZIP、CRX 和更新助手共用这份清单。
 
 **Windows**　打开下载文件所在的文件夹，点击地址栏，输入 `powershell` 后按回车。根据下载的文件，运行下面对应的一行。
 
@@ -69,7 +69,7 @@ shasum -a 256 ~/Downloads/LarkGaiaAttendnceException.zip
 4. 在「选择浏览器」勾选 Microsoft Edge、Google Chrome 或两者。需要粘贴路径时，勾选「需要手动加载时，将扩展目录复制到剪贴板」，然后点「安装」。
 5. 查看向导显示的每个浏览器的处理方式。若提示已检测到公司策略，等待浏览器自动安装。若提示已打开扩展管理页，请按[加载扩展](#在浏览器中加载扩展)的步骤选择 `Extension` 文件夹，例如 `D:\AEOMS\Extension`。两种方式可以同时使用，详见[公司部署说明](#windows-浏览器选择与公司部署)。
 
-![Windows 0.5.23 操作示意图。勾选要打开的浏览器后，根据每个浏览器的提示完成安装](docs/images/windows-browser-choice.svg)
+![Windows 0.5.24 操作示意图。勾选要打开的浏览器后，根据每个浏览器的提示完成安装](docs/images/windows-browser-choice.svg)
 
 <details>
 <summary>查看 SmartScreen 提示和 0.5.17 旧版向导</summary>
@@ -82,7 +82,7 @@ shasum -a 256 ~/Downloads/LarkGaiaAttendnceException.zip
 
 #### Windows 审批记录补丁
 
-建议直接升级到 0.5.23。如果必须保留 0.5.17，可按下方说明安装旧版补丁。请勿将旧补丁覆盖到新版。
+建议直接升级到 0.5.24。如果必须保留 0.5.17，可按下方说明安装旧版补丁。请勿将旧补丁覆盖到新版。
 
 <details>
 <summary>仅供 0.5.17 用户使用</summary>
@@ -157,15 +157,16 @@ shasum -a 256 ~/Downloads/LarkGaiaAttendnceException.zip
 
 ### ZIP 备用安装
 
-如果只需要考勤和审批功能，且公司允许加载本地扩展，可以直接使用 ZIP，无需运行 EXE 或 PKG。
+如果公司允许加载本地扩展，可以用一体化 ZIP 安装。Windows x64 和 Mac（Apple 芯片或 Intel）共用一个文件。
 
-1. 下载 [LarkGaiaAttendnceException.zip][extension-zip]，按[校验清单][checksums]核对文件。发行页中的 `AEOMS-local-updater.zip` 是更新助手，`Source code (zip)` 是项目源码。
-2. Windows 用户右键点击 ZIP，选择「全部解压缩」。Mac 用户双击 ZIP。把解压后的文件夹放到准备长期保留的位置。
-3. 打开文件夹，确认能直接看到 `manifest.json`。如果还有一层同名文件夹，就再打开一层。在浏览器中[加载这一层文件夹](#在浏览器中加载扩展)。
+1. 下载 [LarkGaiaAttendnceException.zip][extension-zip]，按[校验清单][checksums]核对文件。无需另下更新助手。发行页中的 `Source code (zip)` 是源码。
+2. Windows 右键选择「全部解压缩」，Mac 双击解压。先把整个 **AEOMS** 文件夹移到长期保留的位置，例如 Windows 的 `D:\AEOMS` 或 Mac 的 `~/Applications/AEOMS`。若已有同名安装目录，请按下方[更新方式](#更新方式)升级。
+3. 在 AEOMS 文件夹里，Windows 双击 **启用一键更新-Windows.cmd**，Mac 双击 **启用一键更新-macOS.command**。只运行自己系统对应的文件一次。看到成功提示后即可关闭窗口。如果公司限制运行脚本，请联系 IT，或跳过这一步，改用手动更新。
+4. 在浏览器中[加载扩展](#在浏览器中加载扩展)，选 **AEOMS → Extension**，里面能直接看到 `manifest.json`。首次点击版本号时，按浏览器提示允许连接更新助手。
 
-![ZIP 安装示意图。左侧标出扩展 ZIP 文件，右侧标出能直接看到 manifest.json 的文件夹](docs/images/install-download.png)
+![一体化 ZIP 解压后，浏览器加载 Extension，保留 Updater，并运行对应系统的启用程序](docs/images/zip-bundle.svg)
 
-安装后可以删除 ZIP。浏览器会从解压后的文件夹运行扩展，请勿移动或删除它。以后可[手动更新](#更新方式)，也可以[单独安装更新助手](#解压版一键更新)。
+安装后可以删除下载的 ZIP。请保留整个 AEOMS 文件夹，移动目录会改变本地扩展 ID。EXE 和 PKG 也将 `Extension` 和 `Updater` 放在同一个安装目录下。更新时只替换 `Extension`，保留助手和浏览器绑定。
 
 ### 在浏览器中加载扩展
 
@@ -223,6 +224,12 @@ shasum -a 256 ~/Downloads/LarkGaiaAttendnceException.zip
 滚动表格时，「蓝光舰桥」的星球和舰船固定在窗口背景中。点右上角的「暂停背景动效」可同时暂停风暴、云带、星光和舰船灯光，点「播放背景动效」即可恢复。切换到「月面终端」时会沿用同一设置。
 
 ## 异常处理
+
+### 查看当前审批人
+
+在列表的「处理单据」列点 **详情**，或在「极简」日历中点请假单、补卡申请标签。若同一时段有多张单据，可在列表点「+」展开，或在日历的详情表中逐行查看。
+
+打开详情时，AEOMS 才向 WE-Time 查询当前审批节点。审核中的申请会显示当前待审批人的姓名。已通过、已驳回或已撤销的申请显示「流程已结束」。如果看到「暂未获取」，请到 WE-Time 的「我的表单」核对，或刷新后重新打开详情。
 
 ### 提前请假
 
@@ -358,7 +365,7 @@ Mac 用户如果看到位置核对或迁移提示，按 [Mac 旧版迁移](#mac-
 
 Windows 和 macOS 用户[授权连接更新助手](#4-在工作台启用一键更新)后，点版本号即可下载新版、验证签名、解压替换原目录并重载。请等当前请假、补卡或审批操作完成后再更新。
 
-也可以从[GitHub 发行页](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases)下载扩展 ZIP，解压覆盖原目录，再到当前浏览器的扩展管理页点「重新加载」。沿用原目录和浏览器配置文件，可以保留已保存的连接设置。
+**手动更新**　下载并解压[一体化 ZIP][extension-zip]。先备份原插件目录，再将新包 **AEOMS/Extension 里面的文件**复制到浏览器原来加载的目录，替换同名文件。确认原目录可直接看到 `manifest.json`，再到扩展管理页点「重新加载」。不要把外层 AEOMS 或 Updater 复制进插件目录。保持原路径和浏览器配置文件，可保留连接设置。
 
 组织管理版可使用同一签名的 CRX 更新。若组织允许自托管，请将 CRX 和更新清单部署到企业 HTTPS 服务器，为 CRX 设置 `Content-Type: application/x-chrome-extension`，并将清单里的 `codebase` 指向该服务器。管理员可通过 Edge 组织策略指定更新清单地址。浏览器已准备好新版且工作台空闲时，点版本号可重新加载扩展。签名版和解压版的扩展 ID 可能不同。更换版本后，若原先用的是自定义连接，请先核对「连接设置」。[Microsoft 自托管指南](https://learn.microsoft.com/en-us/microsoft-edge/extensions/update/auto-update)
 
@@ -366,13 +373,12 @@ Windows 和 macOS 用户[授权连接更新助手](#4-在工作台启用一键�
 
 ### 解压版一键更新
 
-已使用一体化安装包的用户请直接看[第 4 步](#4-在工作台启用一键更新)。下面的下载和命令只适用于手动安装。
+使用新版 ZIP 时，只需按[一体化 ZIP 安装步骤](#zip-备用安装)运行一次「启用一键更新」。使用 EXE 或 PKG 时，安装向导会注册助手。然后直接看[第 4 步](#4-在工作台启用一键更新)。
 
-**[下载更新助手 AEOMS-local-updater.zip][updater-zip]**
+<details>
+<summary>旧版纯插件 ZIP 用户保留原目录，手动绑定助手（需要 Python 3.9 或更高版本）</summary>
 
-如果已能点击版本号自动更新，**无需重复安装**。首次设置时，先按[安装与连接](#安装与连接)加载 AEOMS，再单独下载上面的更新助手。把 `AEOMS-local-updater.zip` 原样保存在「下载」文件夹，下面的命令会自动解压。
-
-手动安装助手时，每台电脑用当前系统账户安装一次，需要 Python 3.9 或更新版本。如果还在使用 beta 0.5.6 或更早版本，请先[下载新版扩展](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/latest/download/LarkGaiaAttendnceException.zip)，解压覆盖原目录，再到当前浏览器的扩展管理页重新加载扩展。
+如果点击版本号已经可以更新，无需重复安装。若仍在使用旧版纯插件 ZIP 且从未绑定助手，在浏览器加载原目录后，[下载独立更新助手 AEOMS-local-updater.zip][updater-zip]，把文件保存在「下载」文件夹，再按以下步骤操作。beta 0.5.6 或更早版本请先[手动更新插件](#更新方式)。
 
 #### 1. 在浏览器中找到「详细信息」
 
@@ -472,11 +478,11 @@ Windows 和 macOS 用户[授权连接更新助手](#4-在工作台启用一键�
 - **找不到 `python3` 或版本过低**。请先[安装 macOS 版 Python](https://www.python.org/downloads/macos/)，重新打开「终端」后再检查版本。
 - **目录与浏览器显示的扩展 ID 不一致**。按第 2 步用「访达」复制完整路径，再核对同一张卡片上的 ID。请勿直接拖入文件夹，终端可能给空格加上额外的反斜杠。
 
-0.5.23 的独立更新助手会同时注册 Edge 和 Chrome 稳定版。若只为 Edge Beta、Dev 或 Canary 安装，在 `python3` 那一行的末尾分别加上 ` --channel beta`、` --channel dev` 或 ` --channel canary`，保留最后一行的右括号。
+0.5.24 的独立更新助手会同时注册 Edge 和 Chrome 稳定版。若只为 Edge Beta、Dev 或 Canary 安装，在 `python3` 那一行的末尾分别加上 ` --channel beta`、` --channel dev` 或 ` --channel canary`，保留最后一行的右括号。
+
+</details>
 
 #### 4. 在工作台启用一键更新
-
-一体化安装包已包含助手。用 ZIP 手动安装的用户请先完成上面的绑定步骤。
 
 **0.5.19 及以上版本**
 
@@ -519,7 +525,7 @@ flowchart TD
 1. 请先确认设备符合 [Edge](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/extensionsettings) 和 [Chrome](https://support.google.com/chrome/a/answer/7532015?hl=en) 对商店外扩展自动安装的管理要求。公司电脑也可能未加入域。向导只读取本机的策略，不会修改浏览器策略或关闭安全防护。
 2. 在测试组中，将[配置示例](docs/windows-extension-settings.json)里的 AEOMS 条目合并到目标浏览器的 `ExtensionSettings`，保留其他扩展规则。示例用 `normal_installed` 自动安装，用户可以停用。浏览器策略本身决定分发范围，安装向导中的勾选只控制本机操作。
 3. 检查 `edge://policy` 或 `chrome://policy`。确保策略已生效，能访问[更新清单](https://raw.githubusercontent.com/JiinGalaxy/LarkGaiaAttendnceException/main/releases/update.xml)及其中的 CRX 地址。向导识别 Windows 注册表中该扩展 ID 和项目更新地址相符的 `ExtensionSettings` 条目。只通过云端或其他策略下发时，请先检查扩展是否已启用，以免重复加载。
-4. 确认自动安装的 ID 为 `dbaccgmhojkcancefkckagmhpkgemiod`，可以登录工作台。此 ID 来自发行签名，不适用于解压版。0.5.23 的 CRX 已包含审批记录修复，请勿向受管目录复制旧补丁。
+4. 确认自动安装的 ID 为 `dbaccgmhojkcancefkckagmhpkgemiod`，可以登录工作台。此 ID 来自发行签名，不适用于解压版。0.5.24 的 CRX 已包含审批记录修复，请勿向受管目录复制旧补丁。
 
 ### 维护者发布
 
@@ -528,5 +534,5 @@ flowchart TD
 1. 修改 `manifest.json` 的 `version` 和 `version_name`，再更新文首的 `## 本次更新（版本显示名）`。括号中填入完整的 `version_name`，下方用短横线列出本版改动。运行测试后提交。版本不符或缺少更新条目时，打包脚本会在签名前停止。
 2. 使用保存在仓库之外的同一把发行签名私钥运行 `python3 tools/package_release.py --signing-key /安全目录/发行签名.pem --output-dir dist --tag v版本号`。
 3. 本地测试运行 `python3 tools/build_installers.py --unsigned-test`，仅用于测试的 `dist/unsigned-test/` 不得发布。若决定发布未签名安装包，另行运行 `python3 tools/build_installers.py --unsigned-release`，在 `dist/unsigned-release/` 中运行 `shasum -a 256 -c SHA256SUMS.txt`，并在发行说明中注明签名和公证状态。如需正式签名，请改用[双端签名流程](docs/signing.md)。
-4. 在对应版本的 GitHub Release 上传本次发行目录中的 `AEOMS-Setup.exe`、`AEOMS-Setup.pkg`、`AEOMS-Migrate.pkg`、校验清单、扩展 ZIP、CRX 和 `AEOMS-local-updater.zip`。更新助手 ZIP 应保留 `tools/` 目录及安装脚本、校验模块和打包模块。**Release label 选 Latest，保持 Pre-release 未选中**。如果页面只提供 None 和 Pre-release，选 None 并勾选「Set as the latest release」。即使插件的显示版本带有 beta，也按此规则发布。
+4. 在对应版本的 GitHub Release 上传本次发行目录中的 `AEOMS-Setup.exe`、`AEOMS-Setup.pkg`、`AEOMS-Migrate.pkg`、校验清单、一体化 ZIP、CRX 和 `AEOMS-local-updater.zip`。只发布安装包构建目录的一体化 ZIP，勿上传 dist 根目录中用于核对 CRX 的纯插件 ZIP。旧版专用的更新助手 ZIP 应保留 `tools/` 目录及安装脚本、校验模块和打包模块。**Release label 选 Latest，保持 Pre-release 未选中**。如果页面只提供 None 和 Pre-release，选 None 并勾选「Set as the latest release」。即使插件的显示版本带有 beta，也按此规则发布。
 5. 发布后打开 [Latest](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/latest)，确认跳转到本次标签，并在[最新发行信息](https://api.github.com/repos/JiinGalaxy/LarkGaiaAttendnceException/releases/latest)中核对 `prerelease` 为 `false`。下载附件并核对校验值后，检查 README 文首的版本号以及 `[extension-zip]`、`[updater-zip]` 两个最新版本下载地址，再将 `version.json` 和 `update.xml` 更新到主分支的 `releases/` 目录。请勿把签名私钥、个人登录信息或真实考勤数据提交到 GitHub。

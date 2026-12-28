@@ -34,6 +34,7 @@ function fixture(t) {
   });
   const action = className => Object.assign(makeElement(), { className });
   const calendar = createAttendanceCalendar({
+    approverField: () => makeElement(),
     selectRow: row => Object.assign(action('leave-select-row'), { value: row.id, dataset: { eligible: String(row.canApply) } }),
     anomalyTime: row => row.scheduledPunch || '',
     createPunchAction: () => action('punch-correction-action'),

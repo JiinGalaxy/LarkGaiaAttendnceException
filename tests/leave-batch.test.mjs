@@ -402,6 +402,7 @@ async function workbench(t, {
               return sent(sheet);
             }
             case 'daily-punches': return sent([]);
+            case 'current-approvers': return sent({ names: ['甲', '乙'] });
             case 'exception-periods':
               return sent({ selectedPeriod: '1', periods: [{
                 periodNumber: 1, startDate: attendancePeriod.start, endDate: attendancePeriod.end,
@@ -1334,25 +1335,44 @@ test('checks newly pending leave before dispatching an already reviewed punch co
   assert.equal(entry.byId('rows').querySelectorAll('.punch-correction-action').length, 1);
 });
 
-test('document details show the exact matched leave note and close on refresh', async t => {
+test('only an opened pending application reads its current approvers', async t => {
+  const entry = await workbench(t, { attendanceApi: true, initialForms: [existingLeave] });
+  await entry.whenIdle();
+  const queries = () => entry.attendanceApiCalls.filter(call => call.op === 'current-approvers');
+  assert.equal(queries().length, 0);
+  await entry.byId('rows').querySelectorAll('button').find(node => node.textContent === '详情').click();
+  const field = entry.byId('document-inspector-values').querySelectorAll('.current-approver')[0];
+  await waitUntil(() => field.textContent === '甲、乙');
+  assert.deepEqual(queries().map(q => [q.formType, q.processId]), [['PROCESSLEAVEFORM', existingLeave.id]]);
+  assert.deepEqual(entry.requests, []);
+});
+
+test('document details open in a modal, return focus on dismiss and close on refresh', async t => {
   const note = '预约调休\n详细安排';
   const entry = await workbench(t, { initialForms: [{ ...existingLeave, description: note }] });
   await entry.whenIdle();
   const panel = entry.byId('document-inspector');
-  assert.ok(panel?.hidden);
+  assert.equal(panel.tagName, 'DIALOG');
+  assert.equal(panel.open, false);
   const details = entry.byId('rows').querySelectorAll('button').find(node => node.textContent === '详情');
   await details.click();
-  assert.equal(panel.hidden, false);
+  assert.equal(panel.open, true);
+  assert.equal(details.getAttribute('aria-haspopup'), 'dialog');
   assert.equal(details.getAttribute('aria-expanded'), 'true');
   const values = entry.byId('document-inspector-values').querySelectorAll('dd').map(node => node.textContent);
-  assert.deepEqual(values, [existingLeave.type, '审核中', newer + ' 09:00 至 ' + newer + ' 09:30', note]);
+  assert.deepEqual(values, [existingLeave.type, '审核中', '暂未获取，请在 WE-Time 核对', newer + ' 09:00 至 ' + newer + ' 09:30', note]);
   assert.equal(entry.read.length, 1);
   await entry.byId('document-inspector-close').click();
-  assert.equal(panel.hidden, true);
+  assert.equal(panel.open, false);
   assert.equal(details.focused, true);
   await details.click();
+  await panel.dispatch('cancel');
+  assert.equal(panel.open, false);
+  assert.equal(details.getAttribute('aria-expanded'), 'false');
+  assert.equal(entry.byId('document-inspector-values').children.length, 0);
+  await details.click();
   await entry.byId('refresh').click();
-  assert.equal(panel.hidden, true);
+  assert.equal(panel.open, false);
   assert.deepEqual(entry.requests, []);
   assert.deepEqual(entry.withdrawals, []);
 });
@@ -1484,10 +1504,10 @@ test('each processing cell shows its newest record and toggles the remaining rec
   assert.equal(toggle.getAttribute('aria-expanded'), 'true');
   await history.querySelectorAll('.text-button')[0].click();
   const inspector = entry.byId('document-inspector');
-  assert.equal(inspector.hidden, false);
+  assert.equal(inspector.open, true);
   await toggle.click();
   assert.equal(history.hidden, true);
-  assert.equal(inspector.hidden, true);
+  assert.equal(inspector.open, false);
   assert.equal(toggle.textContent, '+');
   assert.equal(toggle.getAttribute('aria-expanded'), 'false');
   assert.deepEqual(entry.requests, []);
@@ -1537,7 +1557,10 @@ test('two missing punches stay separate and expose one whole-shift leave preview
     const [departure] = dailyRows.filter(row => row.children[3].textContent === '下班未刷卡');
     assert.equal(dailyRows.length, 2);
     assert.ok(arrival && departure);
-    assert.match(arrival.querySelectorAll('.interval')[0].textContent, /应打卡 09:00.*拟请假 09:00–18:00/);
+    const interval = arrival.querySelectorAll('.interval')[0];
+    assert.equal(interval.textContent, '应打卡 09:00');
+    assert.equal(interval.querySelectorAll('.shift-interval')[0].textContent, '拟请假 09:00–18:00');
+    assert.equal(departure.querySelectorAll('.shift-interval').length, 0);
     assert.match(departure.querySelectorAll('.interval')[0].textContent, /应打卡 18:00/);
     assert.equal(arrival.querySelectorAll('.leave-select-row')[0].disabled, false);
     assert.equal(departure.querySelectorAll('.leave-select-row')[0].disabled, true);
@@ -3019,6 +3042,12 @@ test('a live punch and withdrawn leave coexist without reopening either action i
   assert.match(badge.textContent, /审核中补卡.*09:00/);
   await badge.click();
   assert.equal(byId('leave-history-rows').children.length, 2);
+  assert.ok(byId('leave-history-rows').children.some(row => row.children[6].textContent === '流程已结束'));
+  await waitUntil(() => byId('leave-history-rows').children.some(row => row.children[6].textContent === '甲、乙'));
+  const lookups = entry.attendanceApiCalls.filter(call => call.op === 'current-approvers');
+  assert.deepEqual(lookups.map(q => [q.processId, q.workItemId, q.formType]), [
+    ['live', 'live', 'ExceptionHandlingprocess'],
+  ]);
   assert.ok(byId('leave-history-rows').children.some(row => row.children[5].textContent === '漏打卡补卡'));
   await byId('leave-history-close').click();
   assert.equal(arrival.querySelectorAll('.calendar-apply-action').length, 0);

@@ -66,6 +66,16 @@ test('uses individual process identifiers in a multi-entry official application'
   });
 });
 
+test('display records retain the parent approval identifiers for multi-entry punches', async () => {
+  const { punchForms } = await readPunchRecordsApi(async () => legacy('parent',
+    { ProcessId: 'entry-1', ExceptionDate: firstDate, ModifiedPunchTime: '09:00' },
+    { ProcessId: 'entry-2', ExceptionDate: firstDate, ModifiedPunchTime: '18:00' }),
+  [head('parent', firstDate, { workItemId: 'work' })], { dates: [firstDate], forDisplay: true });
+  assert.deepEqual(punchForms.map(form => [form.id, form.processId, form.workItemId]), [
+    ['entry-1', 'parent', 'work'], ['entry-2', 'parent', 'work'],
+  ]);
+});
+
 test('leaves an unreadable date incomplete while preserving verified dates and records', async () => {
   const result = await readPunchRecordsApi(async ({ processId }) => processId === 'incomplete'
     ? legacy(processId, { ExceptionDate: firstDate, PlanPunchTime: '09:00' })

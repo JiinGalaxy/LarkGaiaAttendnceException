@@ -26,7 +26,7 @@ Var CopySelected
 !define MUI_WELCOMEPAGE_TITLE "安装 AEOMS ${VERSION}"
 !define MUI_WELCOMEPAGE_TEXT "选择安装位置和浏览器，安装完成后会自动打开所选浏览器。$\r$\n$\r$\n公司已配置 AEOMS 自动安装策略时，由浏览器安装扩展。其他电脑首次使用时，请按提示加载一次本地扩展。"
 !insertmacro MUI_PAGE_WELCOME
-!define MUI_DIRECTORYPAGE_TEXT_TOP "请选择本机可写的安装目录。本地扩展保存在 Extension 子文件夹。重装请保留原位置，改用新目录需要重新加载扩展并授权。"
+!define MUI_DIRECTORYPAGE_TEXT_TOP "请选择本机可写的安装目录。本地扩展保存在 Extension 文件夹，更新助手保存在同级 Updater 文件夹。重装请保留原位置，改用新目录需要重新加载扩展并授权。"
 !insertmacro MUI_PAGE_DIRECTORY
 Page custom ChooseBrowsers SaveBrowsers
 !insertmacro MUI_PAGE_INSTFILES
@@ -137,7 +137,7 @@ Section
   ${If} $UseChrome == 1
     StrCpy $Browsers "$Browsers Chrome"
   ${EndIf}
-  SetOutPath "$INSTDIR\Setup\${VERSION}"
+  SetOutPath "$INSTDIR\Updater\${VERSION}"
   File /r "${PAYLOAD}\*"
   ClearErrors
   ExecWait '"$OUTDIR\runtime\pythonw.exe" -B -E -s "$OUTDIR\tools\aeoms_setup.py" $Browsers' $0

@@ -3,7 +3,7 @@ export async function attendanceReadRequest(command, configuredCompanyCode) {
   const expectedCompany = typeof configuredCompanyCode === 'string' ? configuredCompanyCode.toLowerCase() : '';
   const origin = 'https://feishu30.gaiaworkforce.com';
   const punchType = 'ExceptionHandlingprocess';
-  const operations = ['punch-sheet', 'daily-punches', 'check-session', 'form-types', 'form-heads', 'leave-hours', 'punch-detail', 'exception-periods', 'exception-details'];
+  const operations = ['punch-sheet', 'daily-punches', 'check-session', 'form-types', 'form-heads', 'current-approvers', 'leave-hours', 'punch-detail', 'exception-periods', 'exception-details'];
   const params = command ?? {};
   const { op, expiresAt } = params;
   const hash = location.hash;
@@ -86,6 +86,37 @@ export async function attendanceReadRequest(command, configuredCompanyCode) {
     return { ...pick(card, ['formType', 'flag', 'ProcessId', 'WorkItemId', ...dates]), formDetail };
   }
 
+  // Keep history, comments and identity data in WE-Time. Only return names at an active step.
+  function approvers(detail, history) {
+    const names = new Set();
+    function add(name) {
+      if (typeof name === 'string' && name.trim() && name.length <= 100 && !/^[-—]+$/.test(name.trim())) {
+        names.add(name.trim());
+      }
+    }
+    function visit(entry, depth = 0) {
+      if (!entry || depth > 12) return;
+      if (Array.isArray(entry)) {
+        for (const child of entry) visit(child, depth + 1);
+        return;
+      }
+      if (entry.approveDetail) visit(entry.approveDetail, depth + 1);
+      if (!entry.approveStatus || ['WAIT_APPROVE', 'workflow.approve-history.wait-approve'].includes(entry.approveStatus)) {
+        add(entry.personName);
+      }
+    }
+    if (Array.isArray(history)) {
+      // A trailing endEvent is a workflow diagram marker, not a decision.
+      for (const node of history) if (node?.nodeStatus === 'WAIT_APPROVE') visit(node.approveDetail);
+    } else if (Array.isArray(detail.ApprovalInfoList)) {
+      for (const row of detail.ApprovalInfoList) {
+        if (row?.FlowStatusCode === 'Under Approval' ||
+            (!row?.FlowStatusCode && ['审批中', '审核中', 'Under Approval'].includes(row?.FlowStatus))) add(row.Approver);
+      }
+    }
+    return { names: [...names] };
+  }
+
   function projectPunch(raw) {
     const fields = ['ProcessId', 'WorkItemId', 'formType', 'ApproveState', 'ExceptionDate', 'ModifiedPunchTime',
       'ExceptionName', 'Reason', 'ReasonDetail'];
@@ -142,9 +173,11 @@ export async function attendanceReadRequest(command, configuredCompanyCode) {
         else if (Array.isArray(result.detail)) data = { count, detail: result.detail.map(card => projectHead(card, utils, workflow)) };
         break;
       }
+      case 'current-approvers':
       case 'leave-hours':
       case 'punch-detail': {
-        const detailType = op === 'leave-hours' ? 'PROCESSLEAVEFORM' : punchType;
+        const detailType = op === 'current-approvers' ? params.formType : op === 'leave-hours' ? 'PROCESSLEAVEFORM' : punchType;
+        if (!['PROCESSLEAVEFORM', punchType].includes(detailType)) return unavailable();
         const { processId, workItemId = '' } = params;
         if (!id(processId) || workItemId !== '' && !id(workItemId)) return unavailable();
         const isNew = workflow.some(item => item.FormType === detailType && item.IsUseNewWorkflow === true);
@@ -154,7 +187,23 @@ export async function attendanceReadRequest(command, configuredCompanyCode) {
         });
         const detail = result?.formDetail;
         if (!detail || typeof detail !== 'object') break;
-        if (op === 'punch-detail') data = projectPunch(detail);
+        if (op === 'current-approvers') {
+          const matches = record => (record?.ProcessId == null || String(record.ProcessId) === processId) &&
+            (record?.processId == null || String(record.processId) === processId) &&
+            (!workItemId || !record?.WorkItemId || String(record.WorkItemId) === workItemId) &&
+            (!record?.formType || record.formType === detailType) && (!record?.FormType || record.FormType === detailType);
+          if (!matches(result) || !matches(detail) || config.userInfo?.PersonID !== personId) break;
+          if (['CANCEL', 'REJECT', 'COMPLETED'].includes(detail.ApproveState)) {
+            data = { ended: true };
+            break;
+          }
+          if (isNew) {
+            if (Date.now() >= expiresAt) return expired();
+            const nodes = await read('get', '/History/GetFormApprovalNode', { processId, isTransForm: false });
+            if (!matches(nodes)) break;
+            data = approvers(detail, nodes?.approveHistory);
+          } else data = approvers(detail);
+        } else if (op === 'punch-detail') data = projectPunch(detail);
         else if (String(detail.ProcessId) === processId) data = pick(detail, ['LeaveHours', 'LeaveUnit', 'ApproveState']);
         break;
       }

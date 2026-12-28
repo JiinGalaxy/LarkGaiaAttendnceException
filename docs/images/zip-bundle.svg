@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="368" viewBox="0 0 1024 368" role="img" aria-labelledby="title desc">
+  <title id="title">一体化 ZIP 的文件夹和启用程序</title>
+  <desc id="desc">先将 AEOMS 放在固定位置。选择自己系统的启用程序运行一次，然后在浏览器加载 Extension 文件夹。请保留 Updater。</desc>
+  <rect width="1024" height="368" rx="16" fill="#101722"/>
+  <g font-family="system-ui, 'Microsoft YaHei', 'PingFang SC', sans-serif" fill="#e9eff7">
+    <text x="36" y="50" font-size="24" font-weight="650">解压后打开 AEOMS 文件夹</text>
+    <text x="982" y="49" font-size="16" text-anchor="end" fill="#a4b7d3">先放到固定位置，再启用</text>
+    <rect x="32" y="78" width="960" height="256" rx="10" fill="#1a2638"/>
+    <path d="M32 142H992M32 206H992M32 270H992" stroke="#33435c"/>
+    <path id="folder" d="M55 99h12l4 5h15v18H55z" fill="#ffcb77"/>
+    <path d="M55 163h12l4 5h15v18H55z" fill="#ffcb77"/>
+    <path d="M59 224h15l8 8v20H59zM59 288h15l8 8v20H59z" fill="#a5ccfa"/>
+    <g font-size="19">
+      <text x="107" y="117">Extension</text><text x="107" y="181">Updater</text>
+      <text x="107" y="245">启用一键更新-Windows.cmd</text>
+      <text x="107" y="309">启用一键更新-macOS.command</text>
+    </g>
+    <g font-size="17">
+      <text x="487" y="116" fill="#89e0c3">浏览器加载此文件夹，里面有 manifest.json</text>
+      <text x="487" y="180" fill="#cfdbed">更新助手和运行环境，保留整个文件夹</text>
+      <text x="487" y="244" fill="#a5ccfa">Windows 用户双击此文件一次</text>
+      <text x="487" y="308" fill="#a5ccfa">Mac 用户双击此文件一次</text>
+    </g>
+  </g>
+</svg>

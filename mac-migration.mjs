@@ -4,7 +4,7 @@ const confirmedLocation = 'aeoms-mac-applications-id';
 
 export async function macLocation(runtime, storage, send) {
   const result = await send(runtime, { operation: 'macLocation' });
-  if (result?.ok && ['applications', 'legacy'].includes(result.location)) return result.location;
+  if (result?.ok && ['applications', 'bundle', 'legacy'].includes(result.location)) return result.location;
   // Helpers through 0.5.20 validate the calling ID but know only status/install.
   // A version alone cannot distinguish an in-place update from a new install.
   if (result?.code !== 'INVALID_REQUEST') throw new Error('Cannot verify local binding');
@@ -20,7 +20,7 @@ export async function routeMacUpdate({ runtime, storage, send, guide, release, i
     if (automatic) return 'later';
     throw new Error('Local update helper unavailable');
   }
-  if (location === 'applications') return 'continue';
+  if (location === 'applications' || location === 'bundle') return 'continue';
   if (!idle()) return 'busy';
   const action = await guide({ location, release });
   if (location === 'unknown' && action === 'current') {

@@ -236,7 +236,7 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
     });
     if (reloaded) return true;
     if (!attempted) showStatus(`请在当前操作完成后再点击升级到 v${version}。`);
-    else if (!receipt) offerManualUpdate('无法连接本机更新助手。请用一体化安装包安装或修复助手。');
+    else if (!receipt) offerManualUpdate('无法连接本机更新助手。ZIP 用户请先在 AEOMS 文件夹运行「启用一键更新」，或用安装包修复。');
     else if (receipt.ok === false && typeof receipt.message === 'string' && receipt.message.trim()) {
       showStatus(receipt.message);
     } else showStatus('更新未完成。请在「连接设置」检查更新助手后重试。');
@@ -289,7 +289,7 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
         if (useLocalUpdater) reloading = await installLocalUpdate(version);
         else {
           await tabs.create({ url: zipUrl(version) });
-          showStatus(`已打开 v${version} 的下载。解压后覆盖原目录，再在扩展管理页重新加载。`);
+          showStatus(`已打开 v${version} 的下载。只将 AEOMS/Extension 内的文件复制到原插件目录，再重新加载。`);
         }
       } else {
         showStatus('当前已是最新版本。');
