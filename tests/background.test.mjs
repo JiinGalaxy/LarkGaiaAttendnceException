@@ -24,7 +24,7 @@ test('toolbar always opens the workbench and passes a trusted WE-Time source onl
   }
 });
 
-test('only restores a missing Mac workbench for the exact local upgrade receipt', async () => {
+test('only restores a missing Windows or Mac workbench for the exact local upgrade receipt', async () => {
   const opened = [];
   let onInstalled, os = 'mac', version = '0.5.21', contexts = [], managed = false;
   globalThis.chrome = {
@@ -48,7 +48,7 @@ test('only restores a missing Mac workbench for the exact local upgrade receipt'
     version = '0.5.19';
     await update();
     version = '0.5.21';
-    os = 'win';
+    os = 'linux';
     await update();
     os = 'mac';
     managed = true;
@@ -57,6 +57,9 @@ test('only restores a missing Mac workbench for the exact local upgrade receipt'
     assert.deepEqual(opened, []);
     await update();
     assert.deepEqual(opened, [{ url: 'extension-test/dashboard.html' }]);
+    os = 'win';
+    await update();
+    assert.equal(opened.length, 2);
   } finally {
     delete globalThis.chrome;
   }

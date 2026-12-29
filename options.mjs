@@ -1,5 +1,5 @@
 import { getTenantSettings, saveTenantSettings } from './tenant-settings.mjs';
-import { LOCAL_UPDATE_PERMISSION, sendLocalUpdateMessage, supportsLocalUpdate } from './extension-update.mjs';
+import { LOCAL_UPDATE_PERMISSION, checkLocalUpdateBinding, hasLocalUpdatePermission, supportsLocalUpdate } from './extension-update.mjs';
 
 const form = document.getElementById('tenant-form');
 const companyCode = document.getElementById('company-code');
@@ -31,31 +31,30 @@ try {
 const localUpdate = document.getElementById('local-update');
 const enableLocalUpdate = document.getElementById('enable-local-update');
 const localUpdateStatus = document.getElementById('local-update-status');
-const manifest = chrome.runtime?.getManifest?.();
 
 if (await supportsLocalUpdate(chrome.runtime, chrome.permissions)) {
+  let granted = await hasLocalUpdatePermission(chrome.permissions);
   localUpdate.hidden = false;
-  enableLocalUpdate.addEventListener('click', async () => {
+  async function connect() {
     if (enableLocalUpdate.disabled) return;
     enableLocalUpdate.disabled = true;
     localUpdateStatus.textContent = '正在检查更新助手…';
     try {
-      if (!await chrome.permissions.request(LOCAL_UPDATE_PERMISSION)) {
+      if (!granted) granted = await chrome.permissions.request(LOCAL_UPDATE_PERMISSION);
+      if (!granted) {
         localUpdateStatus.textContent = '请允许连接本机更新助手后重试。';
         return;
       }
-      const result = await sendLocalUpdateMessage(chrome.runtime, { operation: 'status' });
-      if (result?.ok !== true) {
-        localUpdateStatus.textContent = '请按安装步骤绑定当前扩展目录，再点击启用。';
-      } else if (result.version !== manifest.version) {
-        localUpdateStatus.textContent = '助手识别的版本与当前插件不同。请核对扩展目录，重新加载后重试。';
-      } else {
-        localUpdateStatus.textContent = `更新助手已连接到 v${result.version}。有新版时，点击工作台版本号即可安装。`;
-      }
+      const binding = await checkLocalUpdateBinding(chrome.runtime);
+      localUpdateStatus.textContent = binding.message;
+      enableLocalUpdate.hidden = binding.connected;
+      enableLocalUpdate.textContent = '重新检测';
     } catch {
-      localUpdateStatus.textContent = '无法连接更新助手。ZIP 用户请先运行 AEOMS 文件夹中的「启用一键更新」。使用安装包的用户可重新安装以修复连接。';
+      localUpdateStatus.textContent = '无法申请一键更新权限，请检查浏览器限制。';
     } finally {
       enableLocalUpdate.disabled = false;
     }
-  });
+  }
+  enableLocalUpdate.addEventListener('click', connect);
+  if (granted) await connect();
 }

@@ -254,18 +254,28 @@ function closeDocumentInspector(returnFocus = false) {
 async function currentApprovers(form, punch) {
   const missing = '暂未获取，请在 WE-Time 核对';
   if (!isPendingLeave(form)) return STATUS_LABELS[form.status] ? '流程已结束' : missing;
-  const processId = form.processId || (punch && form.id);
   const tabId = snapshotTabId;
-  if (!processId || tabId === null) return missing;
+  if (tabId === null) return missing;
   try {
     const source = await findCurrentSource();
     if (!source || source.id !== tabId) return missing;
+    const expiresAt = Date.now() + 8000;
+    let target = form;
+    if (!punch && !form.processId) {
+      // A page-derived leave row has a list index, not an official process ID.
+      const records = await readAttendance(source, { leaveOnly: true, deadline: expiresAt });
+      const matches = records?.forms?.filter(row => sameLeave(row, form) && row.status === form.status);
+      if (matches?.length !== 1 || snapshotTabId !== tabId) return missing;
+      [target] = matches;
+    }
+    const processId = target.processId || (punch && target.id);
+    if (!processId || Date.now() >= expiresAt) return missing;
     const query = {
-      op: 'current-approvers', processId, workItemId: form.workItemId ?? '',
-      formType: punch ? 'ExceptionHandlingprocess' : 'PROCESSLEAVEFORM', expiresAt: Date.now() + 8000,
+      op: 'current-approvers', processId, workItemId: target.workItemId ?? '',
+      formType: punch ? 'ExceptionHandlingprocess' : 'PROCESSLEAVEFORM', expiresAt,
     };
     const result = await waitForSourceResult(runInSource(source, attendanceReadRequest,
-      [query], { world: 'MAIN', background: true }), 8000, () => null);
+      [query], { world: 'MAIN', background: true }), expiresAt - Date.now(), () => null);
     if (!result?.ok || snapshotTabId !== tabId) return missing;
     if (result.data?.ended) return '流程已结束';
     return result.data?.names?.join('、') || missing;

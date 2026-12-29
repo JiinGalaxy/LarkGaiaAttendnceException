@@ -11,6 +11,7 @@ export async function attendanceReadRequest(command, configuredCompanyCode) {
   const unavailable = () => fail('UNAVAILABLE', '暂时无法通过接口读取 WE-Time。');
   const expired = () => fail('EXPIRED', 'WE-Time 接口读取超时。');
   const login = () => fail('LOGIN_REQUIRED', 'WE-Time 登录已失效，请重新登录。');
+  const loginFailure = error => error?.res?.errorCode === 'hrone_40003' || error?.xhr?.status === 401;
   const validType = value => typeof value === 'string' && /^[A-Za-z0-9_.-]{1,150}$/.test(value);
   const id = value => typeof value === 'string' && /^[A-Za-z0-9_.{}=-]{1,200}$/.test(value) &&
     !/^(?:null|undefined)$/i.test(value);
@@ -87,31 +88,44 @@ export async function attendanceReadRequest(command, configuredCompanyCode) {
   }
 
   // Keep history, comments and identity data in WE-Time. Only return names at an active step.
-  function approvers(detail, history) {
+  function approvers(participants, history) {
     const names = new Set();
     function add(name) {
       if (typeof name === 'string' && name.trim() && name.length <= 100 && !/^[-—]+$/.test(name.trim())) {
         names.add(name.trim());
       }
     }
-    function visit(entry, depth = 0) {
+    const pending = state => typeof state === 'string' &&
+      /^(审批中|审核中|Under Approval|WAIT_APPROVE|workflow\.approve-history\.wait-approve)$/i.test(state.trim());
+    function visit(entry, active, depth = 0) {
       if (!entry || depth > 12) return;
       if (Array.isArray(entry)) {
-        for (const child of entry) visit(child, depth + 1);
+        for (const child of entry) visit(child, active, depth + 1);
         return;
       }
-      if (entry.approveDetail) visit(entry.approveDetail, depth + 1);
-      if (!entry.approveStatus || ['WAIT_APPROVE', 'workflow.approve-history.wait-approve'].includes(entry.approveStatus)) {
-        add(entry.personName);
-      }
+      if (entry.approveDetail) visit(entry.approveDetail, active, depth + 1);
+      if (pending(entry.approveStatus) || (active && !entry.approveStatus)) add(entry.personName);
     }
     if (Array.isArray(history)) {
-      // A trailing endEvent is a workflow diagram marker, not a decision.
-      for (const node of history) if (node?.nodeStatus === 'WAIT_APPROVE') visit(node.approveDetail);
-    } else if (Array.isArray(detail.ApprovalInfoList)) {
-      for (const row of detail.ApprovalInfoList) {
-        if (row?.FlowStatusCode === 'Under Approval' ||
-            (!row?.FlowStatusCode && ['审批中', '审核中', 'Under Approval'].includes(row?.FlowStatus))) add(row.Approver);
+      for (const node of history) {
+        // Some workflows label only the person, leaving the node itself unlabelled.
+        if (!node?.nodeStatus || pending(node.nodeStatus)) visit(node?.approveDetail, pending(node?.nodeStatus));
+      }
+    }
+    if (!names.size && Array.isArray(participants)) {
+      for (const row of participants) {
+        if (pending(row?.FlowStatusCode || row?.FlowStatus)) add(row.Approver);
+      }
+    }
+    if (!names.size && hash.startsWith('#/form-detail?') && location.hash === hash) {
+      const query = new URLSearchParams(hash.slice(hash.indexOf('?') + 1));
+      const same = (key, value) => query.getAll(key).length === 1 && query.get(key) === value;
+      if (same('isApprove', 'false') && same('processId', params.processId) && same('formType', params.formType) &&
+          (!params.workItemId || same('workItemId', params.workItemId))) {
+        for (const row of document.querySelectorAll('.form-detail-page .single-approval-person > .top')) {
+          if (!row.getClientRects().length || !pending(row.querySelector('.approveState .approveStatus')?.innerText)) continue;
+          add(row.querySelector('.name-date .name:not(.is-hidden-node)')?.innerText);
+        }
       }
     }
     return { names: [...names] };
@@ -179,30 +193,55 @@ export async function attendanceReadRequest(command, configuredCompanyCode) {
         const detailType = op === 'current-approvers' ? params.formType : op === 'leave-hours' ? 'PROCESSLEAVEFORM' : punchType;
         if (!['PROCESSLEAVEFORM', punchType].includes(detailType)) return unavailable();
         const { processId, workItemId = '' } = params;
-        if (!id(processId) || workItemId !== '' && !id(workItemId)) return unavailable();
+        if (!id(processId)) return unavailable();
+        const step = typeof workItemId === 'string' && workItemId.startsWith(processId + '|') &&
+          /^\d{1,10}$/.test(workItemId.slice(processId.length + 1));
+        if (workItemId !== '' && !id(workItemId) && !step) return unavailable();
         const isNew = workflow.some(item => item.FormType === detailType && item.IsUseNewWorkflow === true);
-        const result = await read('post', '/v5.2/History/GetMyFormDetailInfo', {
-          ...flags, formType: detailType, RequestSource: 0, processId, workItemId, IsUseNewWorkflow: isNew,
-          isNewCancelForm: true, isOpenGetClassName: true, IsSplitOTAccrual: true, IsInvokeWorkflow: isNew,
-        });
+        let result;
+        try {
+          result = await read('post', '/v5.2/History/GetMyFormDetailInfo', {
+            ...flags, formType: detailType, RequestSource: 0, processId, workItemId, IsUseNewWorkflow: isNew,
+            isNewCancelForm: true, isOpenGetClassName: true, IsSplitOTAccrual: true, IsInvokeWorkflow: isNew,
+          });
+        } catch (error) {
+          if (loginFailure(error) || op !== 'current-approvers') throw error;
+          // Reuse only the already visible, matching personal detail. Never navigate or open a draft.
+          const visible = approvers();
+          if (visible.names.length) data = visible;
+          break;
+        }
         const detail = result?.formDetail;
         if (!detail || typeof detail !== 'object') break;
         if (op === 'current-approvers') {
           const matches = record => (record?.ProcessId == null || String(record.ProcessId) === processId) &&
             (record?.processId == null || String(record.processId) === processId) &&
             (!workItemId || !record?.WorkItemId || String(record.WorkItemId) === workItemId) &&
+            (!workItemId || !record?.workItemId || String(record.workItemId) === workItemId) &&
             (!record?.formType || record.formType === detailType) && (!record?.FormType || record.FormType === detailType);
           if (!matches(result) || !matches(detail) || config.userInfo?.PersonID !== personId) break;
-          if (['CANCEL', 'REJECT', 'COMPLETED'].includes(detail.ApproveState)) {
+          const children = detail.List?.length === 1 ? detail.List[0]?.Detail : null;
+          const single = Array.isArray(children) && children.length === 1 && matches(children[0]) ? children[0] : null;
+          if ([result, detail, single].some(item => ['CANCEL', 'REJECT', 'COMPLETED'].includes(item?.ApproveState))) {
             data = { ended: true };
             break;
           }
+          // WE-Time renders legacy corrections from the envelope, leaves from formDetail,
+          // and newer single-item forms from List[0].Detail[0].
+          const participants = [detailType === punchType && result.ApprovalInfoList,
+            detail.ApprovalInfoList, single?.ApprovalInfoList].find(rows => Array.isArray(rows) && rows.length);
+          let nodes;
           if (isNew) {
             if (Date.now() >= expiresAt) return expired();
-            const nodes = await read('get', '/History/GetFormApprovalNode', { processId, isTransForm: false });
+            try {
+              nodes = await read('get', '/History/GetFormApprovalNode', { processId, isTransForm: false });
+            } catch (error) {
+              if (loginFailure(error)) return login();
+              // The matched form can still contain its own current participant list.
+            }
             if (!matches(nodes)) break;
-            data = approvers(detail, nodes?.approveHistory);
-          } else data = approvers(detail);
+          }
+          data = approvers(participants, nodes?.approveHistory);
         } else if (op === 'punch-detail') data = projectPunch(detail);
         else if (String(detail.ProcessId) === processId) data = pick(detail, ['LeaveHours', 'LeaveUnit', 'ApproveState']);
         break;
@@ -252,6 +291,6 @@ export async function attendanceReadRequest(command, configuredCompanyCode) {
     if (location.origin !== origin || location.pathname !== '/' || location.hash !== hash || data === undefined) return unavailable();
     return { ok: true, data };
   } catch (error) {
-    return error?.res?.errorCode === 'hrone_40003' || error?.xhr?.status === 401 ? login() : unavailable();
+    return loginFailure(error) ? login() : unavailable();
   }
 }

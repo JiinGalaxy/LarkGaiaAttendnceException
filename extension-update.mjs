@@ -54,6 +54,32 @@ export async function sendLocalUpdateMessage(runtime, message, doc = globalThis.
   }
 }
 
+export async function hasLocalUpdatePermission(permissions) {
+  try {
+    return await permissions?.contains?.(LOCAL_UPDATE_PERMISSION) === true;
+  } catch {
+    return false;
+  }
+}
+
+// The native host validates the caller's extension ID and reads the manifest in
+// its registered directory. An in-place update keeps that binding across reloads.
+export async function checkLocalUpdateBinding(runtime) {
+  const version = runtime.getManifest().version;
+  let timer;
+  try {
+    const result = await Promise.race([
+      sendLocalUpdateMessage(runtime, { operation: 'status' }),
+      new Promise(resolve => { timer = setTimeout(resolve, 5000); }),
+    ]);
+    if (result?.ok === true && versionParts(version)) {
+      if (result.version === version) return { connected: true, message: `更新助手已连接到 v${version}。` };
+      return { connected: false, message: '助手与当前插件版本不一致。请在扩展管理页重新加载 AEOMS，再点击版本号。' };
+    }
+  } catch { /* Host may be unavailable after moving or removing the installation. */ }
+  return { connected: false, message: '无法连接本机更新助手，请点击版本号重试。若安装目录已变更，请在新目录运行「启用一键更新」或用安装包修复。' };
+}
+
 function versionParts(value) {
   if (typeof value !== "string" || !/^(0|[1-9]\d{0,4})(\.(0|[1-9]\d{0,4})){0,3}$/.test(value)) return null;
   const parts = value.split(".").map(Number);
@@ -121,6 +147,7 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
 
   const browserManaged = manifest.update_url === NATIVE_UPDATE_MANIFEST;
   let platform = false;
+  let granted = false;
   let publishedRelease;
   let browserReady;
   let feedCheck;
@@ -157,10 +184,11 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
   }
 
   async function authorizeLocalUpdate() {
+    if (granted) return true;
     showStatus('请允许 AEOMS 连接本机更新助手…');
     try {
-      // Already-granted permissions resolve without another browser prompt.
-      if (await permissions.request(LOCAL_UPDATE_PERMISSION)) return true;
+      granted = await permissions.request(LOCAL_UPDATE_PERMISSION);
+      if (granted) return true;
       offerManualUpdate('未授权一键更新。再次点击版本号可重试。');
     } catch {
       offerManualUpdate('无法申请一键更新权限，请检查浏览器限制。');
@@ -202,12 +230,12 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
     try {
       const saved = await storage?.get?.(localUpdateReceipt);
       if (saved?.[localUpdateReceipt] !== installed || !status.hidden) return;
-      showStatus(`已更新到 v${installed}。`);
+      const prefix = `已更新到 v${installed}。`;
+      const binding = platform && granted ? await checkLocalUpdateBinding(runtime) : null;
+      showStatus(prefix + (binding?.message ?? (platform ? '点击版本号可重新授权一键更新。' : '')));
       dismissStatusAfterDelay();
       await storage.remove(localUpdateReceipt);
-      // The old workbench can only update in place. Continue the user's click
-      // after the first reload into a version that understands migration.
-      if (platform === 'mac' && await permissions.contains?.(LOCAL_UPDATE_PERMISSION)) {
+      if (platform === 'mac' && binding?.connected) {
         await checkMacLocation(installed, true);
         if (!status.hidden) dismissStatusAfterDelay();
       }
@@ -239,7 +267,7 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
     else if (!receipt) offerManualUpdate('无法连接本机更新助手。ZIP 用户请先在 AEOMS 文件夹运行「启用一键更新」，或用安装包修复。');
     else if (receipt.ok === false && typeof receipt.message === 'string' && receipt.message.trim()) {
       showStatus(receipt.message);
-    } else showStatus('更新未完成。请在「连接设置」检查更新助手后重试。');
+    } else showStatus('更新未完成。请重新点击版本号检查更新助手。');
     return false;
   }
 
@@ -292,7 +320,7 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
           showStatus(`已打开 v${version} 的下载。只将 AEOMS/Extension 内的文件复制到原插件目录，再重新加载。`);
         }
       } else {
-        showStatus('当前已是最新版本。');
+        showStatus('当前已是最新版本。' + (platform ? (await checkLocalUpdateBinding(runtime)).message : ''));
       }
     } catch {
       showStatus('暂时无法完成更新，请重试。');
@@ -306,6 +334,15 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
   if (button.disabled) {
     void localPlatform(runtime, permissions).then(async os => {
       platform = os;
+      if (platform) {
+        granted = await hasLocalUpdatePermission(permissions);
+        permissions.onRemoved?.addListener(change => {
+          if (change.permissions?.includes('nativeMessaging')) granted = false;
+        });
+        permissions.onAdded?.addListener(change => {
+          if (change.permissions?.includes('nativeMessaging')) granted = true;
+        });
+      }
       await showCompletedLocalUpdate();
       button.disabled = false;
     });

@@ -1,3 +1,4 @@
+import { personalWorkItemId } from './personal-forms-api.mjs';
 import { STATUS_LABELS } from './we-time-model.mjs';
 
 const punchFormType = 'ExceptionHandlingprocess';
@@ -54,7 +55,7 @@ function detailRows(result, processId, workItemId) {
   const type = detail.formType ?? detail.FormType;
   if (type && type !== punchFormType) return [];
   if (detail.ProcessId != null && detail.ProcessId !== '' && formId(detail.ProcessId) !== processId) return [];
-  if (workItemId && detail.WorkItemId != null && detail.WorkItemId !== '' && formId(detail.WorkItemId) !== workItemId) return [];
+  if (workItemId && detail.WorkItemId != null && detail.WorkItemId !== '' && personalWorkItemId(detail.WorkItemId, processId) !== workItemId) return [];
   if (Array.isArray(detail.List) && detail.List.length) {
     return detail.List.flatMap(group => Array.isArray(group?.Detail) && group.Detail.length ? group.Detail : [null]);
   }
@@ -109,7 +110,7 @@ export async function readPunchRecordsApi(request, candidates, { dates, forDispl
     const relevant = requested.filter(date => within(date, range));
     if (!relevant.length) continue;
     const processId = formId(candidate?.processId);
-    const workItemId = formId(candidate?.workItemId);
+    const workItemId = personalWorkItemId(candidate?.workItemId, processId);
     if (!processId || !Object.hasOwn(STATUS_LABELS, status) || expired()) {
       markIncomplete(relevant);
       continue;

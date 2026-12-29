@@ -1347,6 +1347,22 @@ test('only an opened pending application reads its current approvers', async t =
   assert.deepEqual(entry.requests, []);
 });
 
+for (const duplicate of [false, true]) {
+  test('page-only leave identity requires a unique personal form for approvers, duplicate=' + duplicate, async t => {
+    const official = { ...existingLeave, id: 'real-form' };
+    const entry = await workbench(t, { attendanceApi: 'leave-scope-only', initialForms: [existingLeave],
+      scopedWithdrawalForms: duplicate ? [official, { ...official, id: 'other' }] : [official] });
+    await entry.whenIdle();
+    await entry.byId('rows').querySelectorAll('button').find(node => node.textContent === '详情').click();
+    const field = entry.byId('document-inspector-values').querySelectorAll('.current-approver')[0];
+    await waitUntil(() => !field.textContent.includes('正在查询'));
+    const lookups = entry.attendanceApiCalls.filter(call => call.op === 'current-approvers');
+    assert.deepEqual(lookups.map(call => call.processId), duplicate ? [] : ['real-form']);
+    assert.match(field.textContent, duplicate ? /暂未获取/ : /甲、乙/);
+    assert.deepEqual(entry.requests, []);
+  });
+}
+
 test('document details open in a modal, return focus on dismiss and close on refresh', async t => {
   const note = '预约调休\n详细安排';
   const entry = await workbench(t, { initialForms: [{ ...existingLeave, description: note }] });
@@ -1359,6 +1375,7 @@ test('document details open in a modal, return focus on dismiss and close on ref
   assert.equal(panel.open, true);
   assert.equal(details.getAttribute('aria-haspopup'), 'dialog');
   assert.equal(details.getAttribute('aria-expanded'), 'true');
+  await waitUntil(() => entry.byId('document-inspector-values').querySelectorAll('.current-approver')[0].textContent !== '正在查询…');
   const values = entry.byId('document-inspector-values').querySelectorAll('dd').map(node => node.textContent);
   assert.deepEqual(values, [existingLeave.type, '审核中', '暂未获取，请在 WE-Time 核对', newer + ' 09:00 至 ' + newer + ' 09:30', note]);
   assert.equal(entry.read.length, 1);

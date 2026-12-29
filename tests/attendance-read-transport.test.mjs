@@ -4,11 +4,11 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 import { attendanceReadRequest } from '../attendance-read-transport.mjs';
 
-function fixture(responses, { hash = '#/dashboard', sessionId = 'mock-session', cloudSettingsLoaded = true } = {}) {
+function fixture(responses, { hash = '#/dashboard', sessionId = 'mock-session', cloudSettingsLoaded = true, document, legacy = false } = {}) {
   const calls = [];
   const config = { companyCode: tenant.companyCode, sessionId, userInfo: { PersonID: 'self' },
     cloudConfig: { verSeven: { isUsedAccrual: true, isUseNewCalculate: false }, verEight: { attendanceCycle: '1',
-      workflowForm: [{ FormType: 'ExceptionHandlingprocess', IsUseNewWorkflow: true }] }, verNine: { exceptionPeriod: 2 } } };
+      workflowForm: legacy ? [] : [{ FormType: 'ExceptionHandlingprocess', IsUseNewWorkflow: true }] }, verNine: { exceptionPeriod: 2 } } };
   if (!cloudSettingsLoaded) delete config.cloudConfig;
   const capture = (method, route, params) => {
     calls.push({ method, route, params: JSON.parse(JSON.stringify(params)) });
@@ -39,7 +39,7 @@ function fixture(responses, { hash = '#/dashboard', sessionId = 'mock-session', 
   };
   const run = vm.runInNewContext(`(${attendanceReadRequest.toString()})`, {
     location: { origin: 'https://feishu30.gaiaworkforce.com', pathname: '/', hash },
-    window: { webpackJsonp: queue }, crypto: { randomUUID: () => 'fixture' },
+    window: { webpackJsonp: queue }, document, URLSearchParams, crypto: { randomUUID: () => 'fixture' },
   });
   return { calls, queue, async call(command) {
     return JSON.parse(JSON.stringify(await run({ expiresAt: Date.now() + 3000, ...command }, tenant.companyCode)));
@@ -183,4 +183,84 @@ test('no guesses for mismatched, closed, empty or unsupported approval queries',
     assert.ok(res.error || res.data.ended);
     assert.equal(one.calls.length, 1);
   }
+});
+
+const correctionQuery = { ...approverQuery, formType: 'ExceptionHandlingprocess', workItemId: 'P|1' };
+test('compound work items are scoped to their process and passed through on both read routes', async () => {
+  const site = fixture({ [detailRoute]: { formDetail: { ProcessId: 'P', WorkItemId: 'P|1' } },
+    [nodeRoute]: { approveHistory: [{ approveDetail: [
+      { approveStatus: '审批中', personName: '甲' }, { approveStatus: 'WAIT_APPROVE', personName: '乙' },
+      { personName: '未开始' }, { approveStatus: '发起', personName: '发起者' },
+    ] }, { nodeStatus: 'COMPLETED', approveDetail: [{ personName: '已结束', approveStatus: 'WAIT_APPROVE' }] }] } });
+  for (const workItemId of ['X|1', 'P|1|1', 'P|x', 'P|1&extra=1']) {
+    assert.equal((await site.call({ ...correctionQuery, workItemId })).error, 'UNAVAILABLE');
+  }
+  assert.equal(site.calls.length, 0);
+  assert.deepEqual(await site.call(correctionQuery), { ok: true, data: { names: ['甲', '乙'] } });
+  assert.equal((await site.call({ ...correctionQuery, op: 'punch-detail' })).ok, true);
+  assert.deepEqual(site.calls.filter(c => c.method === 'POST').map(c => c.params.workItemId), ['P|1', 'P|1']);
+});
+
+test('falls back to the localized current participant in the personal detail when workflow history is absent', async () => {
+  for (const history of [{ approveHistory: [] }, new Error('unavailable')]) {
+    const site = fixture({ [nodeRoute]: history, [detailRoute]: { formDetail: { ProcessId: 'P',
+      ApprovalInfoList: [
+        { Approver: '发起者', FlowStatus: '发起' }, { Approver: '前一位', FlowStatus: '已通过' },
+        { Approver: '甲', FlowStatus: '审批中', FlowStatusCode: '审批中' },
+        { Approver: '未来', FlowStatusCode: 'Pending for review' },
+      ] } } });
+    assert.deepEqual(await site.call(correctionQuery), { ok: true, data: { names: ['甲'] } });
+  }
+});
+
+test('visible fallback uses only the name beside an approving status on the matching personal detail', async () => {
+  const hash = '#/form-detail?formType=ExceptionHandlingprocess&processId=P&workItemId=P%7C1&isApprove=false';
+  const rows = [['发起者', '发起'], ['前一位', '已通过'], ['甲', '审批中'], ['乙', 'Under Approval'],
+    ['甲', '审核中'], ['未来', 'Pending for review'], ['隐藏', '审批中']].map(([person, state]) => ({
+    getClientRects: () => person === '隐藏' ? [] : [{}],
+    querySelector: name => ({ innerText: name === '.approveState .approveStatus' ? state :
+      name === '.name-date .name:not(.is-hidden-node)' ? person : '' }),
+  }));
+  const document = { querySelectorAll: selector => selector === '.form-detail-page .single-approval-person > .top' ? rows : [] };
+  const routes = { [detailRoute]: { formDetail: { ProcessId: 'P', ApproveState: 'ACTIVE' } } };
+  const run = (current, responses = routes) => fixture(responses, { hash: current, document }).call(correctionQuery);
+  assert.deepEqual(await run(hash), { ok: true, data: { names: ['甲', '乙'] } });
+  assert.deepEqual((await run(hash, { [detailRoute]: new Error('offline') })).data, { names: ['甲', '乙'] });
+  const expired = Object.assign(new Error('expired'), { xhr: { status: 401 } });
+  assert.equal((await run(hash, { [detailRoute]: expired })).error, 'LOGIN_REQUIRED');
+  for (const other of [hash.replace('=P&', '=Q&'), hash.replace('false', 'true'), hash.replace('7C1', '7C2'),
+    hash + '&processId=P', hash.replace('ExceptionHandlingprocess', 'PROCESSLEAVEFORM')]) {
+    assert.deepEqual((await run(other)).data.names, []);
+  }
+  assert.deepEqual((await run(hash, { [detailRoute]: { formDetail: { ProcessId: 'P', ApproveState: 'CANCEL' } } })).data, { ended: true });
+  assert.equal((await run(hash, { [detailRoute]: { formDetail: { ProcessId: 'other' } } })).error, 'UNAVAILABLE');
+});
+
+test('personal correction reads the outer approval list used by WE-Time even from the home tab', async () => {
+  const site = fixture({ [detailRoute]: {
+    formType: 'ExceptionHandlingprocess', ProcessId: 'P', WorkItemId: 'P|1',
+    ApprovalInfoList: [
+      { FlowStatusCode: 'Initiate', FlowStatus: '发起', Approver: '发起人' },
+      { FlowStatusCode: 'Under Approval', FlowStatus: '审批中', Approver: '当前人员', Comment: '私密' },
+    ],
+    formDetail: { data: [{ ExceptionDate: '2026-12-28' }] },
+  } }, { legacy: true });
+  assert.deepEqual(await site.call(correctionQuery), { ok: true, data: { names: ['当前人员'] } });
+  assert.equal(site.calls.length, 1);
+});
+
+test('a single matching subform can supply the approval list, unrelated or ambiguous ones cannot', async () => {
+  const child = { ProcessId: 'P', WorkItemId: 'P|1', ApprovalInfoList: [{ Approver: '甲', FlowStatus: '审批中' }] };
+  for (const [Detail, names] of [[[child], ['甲']], [[{ ...child, ProcessId: 'Q' }], []],
+    [[child, { ...child, WorkItemId: 'P|2' }], []]]) {
+    const site = fixture({ [detailRoute]: { formDetail: { ProcessId: 'P', ApprovalInfoList: [], List: [{ Detail }] } } });
+    assert.deepEqual((await site.call(correctionQuery)).data.names, names);
+  }
+});
+
+test('a closed correction never revives an outer approval list or requests further nodes', async () => {
+  const site = fixture({ [detailRoute]: { ApproveState: 'CANCEL', formDetail: { ProcessId: 'P' },
+    ApprovalInfoList: [{ FlowStatus: '审批中', Approver: '过期' }] } });
+  assert.deepEqual((await site.call(correctionQuery)).data, { ended: true });
+  assert.equal(site.calls.length, 1);
 });

@@ -50,6 +50,7 @@ async function macBadge(t, { location = 'applications', choose = 'later', receip
         events.push(message.operation);
         if (hostError) throw Error('No host');
         if (message.operation === 'install') return { ok: true, version: message.version };
+        if (message.operation === 'status') return { ok: true, version: '0.5.21' };
         assert.deepEqual(message, { operation: 'macLocation' });
         if (location === 'unknown') return { ok: false, code: 'INVALID_REQUEST' };
         return { ok: true, location, version: '0.5.21' };
@@ -99,7 +100,7 @@ test('Mac legacy detection starts migration even if current and does not update 
 
 test('Mac receives the previous helper upgrade receipt and resumes the location check only once', async t => {
   const { events, values } = await macBadge(t, { location: 'unknown', receipt: true });
-  assert.deepEqual(events, ['macLocation', ['unknown', macBase + '0.5.21']]);
+  assert.deepEqual(events, ['status', 'macLocation', ['unknown', macBase + '0.5.21']]);
   assert.deepEqual(values, {});
 });
 
@@ -107,7 +108,7 @@ test('Mac compatibility choice is remembered per ID and a later click can still 
   const { button, events, values } = await macBadge(t, { location: 'unknown', receipt: true, choose: 'current' });
   assert.equal(values['aeoms-mac-applications-id'], 'a'.repeat(32));
   await button.click();
-  assert.deepEqual(events, ['macLocation', ['unknown', macBase + '0.5.21'], 'macLocation', 'install', 'reload 0.5.22']);
+  assert.deepEqual(events, ['status', 'macLocation', ['unknown', macBase + '0.5.21'], 'macLocation', 'install', 'reload 0.5.22']);
 });
 
 test('Mac migration deferral is retryable and cannot be mistaken for an installation', async t => {
@@ -469,6 +470,73 @@ test('keeps files untouched while busy and suppresses reload for an incorrect na
   assert.match(status.textContent, /更新未完成/);
   assert.equal(button.disabled, false);
   assert.deepEqual(tabsOpened, []);
+});
+
+for (const os of ['win', 'mac']) {
+  test(os + ' reconnects to a matching helper after upgrade and uses it again without a new prompt', async t => {
+    const key = updateModule.localUpdateReceipt;
+    const stored = { [key]: '0.5.24' };
+    const operations = [];
+    let prompts = 0;
+    const { button, status } = mountBadge(t, {
+      installed: '0.5.24', published: '0.5.25',
+      permissions: { contains: async () => true, request: async () => { prompts++; return false; } },
+      runtimeOptions: {
+        id: 'a'.repeat(32), getPlatformInfo: async () => ({ os }),
+        async sendNativeMessage(host, message) {
+          assert.equal(host, updateModule.LOCAL_UPDATE_HOST);
+          operations.push(message.operation);
+          if (message.operation === 'install') return { ok: true, version: message.version };
+          return { ok: true, version: '0.5.24', location: 'applications' };
+        },
+      },
+      storage: { get: async () => stored, remove: async name => { delete stored[name]; },
+        set: async values => { Object.assign(stored, values); } },
+      reloadWhenIdle: (_, prepare) => prepare(),
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.match(status.textContent, /已更新到 v0\.5\.24.*助手已连接/);
+    assert.deepEqual(stored, {});
+    assert.deepEqual(operations, os === 'win' ? ['status'] : ['status', 'macLocation']);
+    await button.click();
+    assert.equal(prompts, 0);
+    assert.equal(operations.at(-1), 'install');
+    assert.equal(stored[key], '0.5.25');
+  });
+}
+
+test('post-update never claims a different version is bound and can recheck from the badge', async t => {
+  let version = '0.5.23';
+  const { status, button } = mountBadge(t, {
+    installed: '0.5.24', published: '0.5.24',
+    permissions: { contains: async () => true, request: async () => false },
+    runtimeOptions: { getPlatformInfo: async () => ({ os: 'win' }),
+      sendNativeMessage: async (_host, command) => ({ ok: command.operation === 'status', version }) },
+    storage: { get: async () => ({ [updateModule.localUpdateReceipt]: '0.5.24' }), remove: async () => {} },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(status.textContent, /版本不一致/);
+  assert.doesNotMatch(status.textContent, /已连接/);
+  version = '0.5.24';
+  await button.click();
+  assert.match(status.textContent, /已连接/);
+});
+
+test('missing post-update permission only prompts on a version click and does not start an installation', async t => {
+  const events = [];
+  const { status, button } = mountBadge(t, {
+    installed: '0.5.24', published: '0.5.24',
+    permissions: { contains: async () => false, request: async () => { events.push('prompt'); return true; } },
+    runtimeOptions: { getPlatformInfo: async () => ({ os: 'win' }),
+      async sendNativeMessage(_host, command) { events.push(command.operation); return { ok: true, version: '0.5.24' }; } },
+    storage: { get: async () => ({ [updateModule.localUpdateReceipt]: '0.5.24' }), remove: async () => {} },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(events, []);
+  assert.match(status.textContent, /点击版本号.*授权/);
+  await button.click();
+  assert.deepEqual(events, ['prompt', 'status']);
+  assert.match(status.textContent, /助手已连接/);
 });
 
 test('reports a local update after the new version loads and fades it after seven seconds', async t => {

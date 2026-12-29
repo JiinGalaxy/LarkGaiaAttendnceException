@@ -45,6 +45,13 @@ function recordId(value) {
   return value;
 }
 
+// Personal detail routes may use the process ID plus a numeric workflow step.
+export function personalWorkItemId(value, processId) {
+  if (processId && typeof value === 'string' && value.startsWith(processId + '|') &&
+      /^\d{1,10}$/.test(value.slice(processId.length + 1))) return value;
+  return recordId(value);
+}
+
 function readable(value) {
   const text = typeof value === 'string' ? value.trim() : '';
   return /^[\s-–—]*$/.test(text) ? undefined : text;
@@ -57,7 +64,7 @@ function leaveRecord(id, status, fields) {
   if (!id || !type || !start || !end || start >= end) return null;
   const reason = fields.IsShowReason !== 'N' && fields.IsShowReason !== false && readable(fields.Reason);
   const description = readable(fields.ReasonDetail) ?? readable(fields.Remark);
-  const workItemId = recordId(fields.WorkItemId);
+  const workItemId = personalWorkItemId(fields.WorkItemId, id);
   return { id, processId: id, type, status, start, end,
     ...(readable(fields.LeaveCode) ? { leaveCode: fields.LeaveCode.trim() } : {}),
     ...(fields.LeaveHours != null ? { leaveHours: fields.LeaveHours, leaveUnit: fields.LeaveUnit } : {}),
@@ -72,7 +79,7 @@ function punchDirection(value) {
 }
 
 function punchCandidate(id, status, fields) {
-  const workItemId = recordId(fields.WorkItemId);
+  const workItemId = personalWorkItemId(fields.WorkItemId, id);
   if (!id || (!workItemId && fields.WorkItemId != null && fields.WorkItemId !== '')) return null;
   const candidate = { id, processId: id, status, ...(workItemId ? { workItemId } : {}) };
   const dates = [...new Set(typeof fields.ExceptionDate === 'string' ?
@@ -160,22 +167,24 @@ export async function readPersonalFormsApi(request, { deadline = Date.now() + 30
       const { formType, formDetail: fields } = card ?? {};
       if (typeof formType !== 'string' || !formTypePattern.test(formType) || !fields ||
           typeof fields !== 'object' || Array.isArray(fields) || (leaveOnly && formType !== leaveType)) return incomplete();
-      const processId = recordId(fields.ProcessId);
+      const processId = recordId(fields.ProcessId ?? card.ProcessId);
       const key = processId ?? recordId(fields.FormNumber) ?? recordId(fields.WorkItemId);
       const identity = JSON.stringify([formType, key]);
       if (!key || loadedKeys.has(identity)) return incomplete();
       loadedKeys.add(identity);
 
       if (formType !== leaveType && formType !== punchType) continue;
+      if (card.ProcessId && fields.ProcessId && recordId(card.ProcessId) !== processId) return incomplete();
+      const personal = card.WorkItemId ? { ...fields, WorkItemId: card.WorkItemId } : fields;
       const status = typeof fields.ApproveState === 'string' ? fields.ApproveState.toUpperCase() : '';
       if (!Object.hasOwn(STATUS_LABELS, status)) return incomplete('有申请单的审批状态无法核对。');
       const order = formOrder(card, fields, loadedKeys.size - 1);
       if (formType === leaveType) {
-        const form = leaveRecord(processId, status, fields);
+        const form = leaveRecord(processId, status, personal);
         if (!form) return incomplete('有请假单的编号、假别或起止时间无法核对。');
         forms.push({ ...form, ...order });
       } else {
-        const candidate = punchCandidate(processId, status, fields);
+        const candidate = punchCandidate(processId, status, personal);
         if (!candidate) return incomplete('有打卡异常申请的单据编号无法核对。');
         punchCandidates.push({ ...candidate, ...order });
       }

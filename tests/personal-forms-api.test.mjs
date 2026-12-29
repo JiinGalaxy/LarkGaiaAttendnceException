@@ -161,3 +161,16 @@ test('reads only authorized leave forms, without changing the official submissio
   assert.equal((await readPersonalFormsApi(unexpectedType.request, { leaveOnly: true })).error, 'INCOMPLETE');
 });
 
+
+test('preserves a personal form’s own compound work item from the card or the detail', async () => {
+  const result = await readPersonalFormsApi(fixture([page(2, [
+    { ...leave('A', { WorkItemId: '' }), ProcessId: 'A', WorkItemId: 'A|1' },
+    card(punchType, 'B', { WorkItemId: 'B|2', ExceptionDate: '2026-12-07' }),
+  ])]).request);
+  assert.equal(result.forms[0].workItemId, 'A|1');
+  assert.equal(result.punchCandidates[0].workItemId, 'B|2');
+  for (const work of ['other|1', 'B|x', 'B|1&other=1', 'B|', 'B|2|3']) {
+    const other = await readPersonalFormsApi(fixture([page(1, [card(punchType, 'B', { WorkItemId: work })])]).request);
+    assert.ok(other.error);
+  }
+});

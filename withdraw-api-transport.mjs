@@ -13,6 +13,11 @@ export async function withdrawLeaveApi(command, configuredCompanyCode) {
     return typeof value === 'string' && /^[A-Za-z0-9_.{}=-]{1,200}$/.test(value) && !/^(?:0|null|undefined)$/i.test(value)
       ? value : null;
   }
+  function workItemKey(value) {
+    if (processId && typeof value === 'string' && value.startsWith(processId + '|') &&
+        /^\d{1,10}$/.test(value.slice(processId.length + 1))) return value;
+    return idKey(value);
+  }
   function timestamp(value) {
     if (typeof value !== 'string') return null;
     const match = value.match(/^(\d{4}-\d{2}-\d{2})[ T]([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/);
@@ -35,7 +40,7 @@ export async function withdrawLeaveApi(command, configuredCompanyCode) {
     return fail('DRAFT_OPEN', 'WE-Time 已打开申请草稿，请关闭草稿后再操作。');
   }
   const processId = idKey(form?.processId);
-  const workItemId = form?.workItemId == null || form.workItemId === '' ? '' : idKey(form.workItemId);
+  const workItemId = form?.workItemId == null || form.workItemId === '' ? '' : workItemKey(form.workItemId);
   const type = cleanText(form?.type);
   const start = timestamp(form?.start);
   const end = timestamp(form?.end);
@@ -138,7 +143,7 @@ export async function withdrawLeaveApi(command, configuredCompanyCode) {
     if (detailStop) return detailStop;
     const detail = response?.formDetail;
     if (response?.formType !== formType || !object(detail) || idKey(detail.ProcessId) !== processId ||
-        (workItemId && idKey(detail.WorkItemId) !== workItemId) || detail.ApproveState !== 'ACTIVE') {
+        (workItemId && workItemKey(detail.WorkItemId) !== workItemId) || detail.ApproveState !== 'ACTIVE') {
       return invalid('WE-Time 的请假单编号或状态已变化，请刷新后重新核对。');
     }
     if (idKey(detail.CreatePersonId) !== personId || [detail.EmpPersonId, detail.PersonId]

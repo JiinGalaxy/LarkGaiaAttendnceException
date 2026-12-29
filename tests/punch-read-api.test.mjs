@@ -137,3 +137,15 @@ test('settles a timed-out detail without losing coverage for a day without candi
   });
   assert.deepEqual(result, { punchForms: [], complete: false, completeDates: [secondDate] });
 });
+
+test('retains the exact workflow item for correction details in list and calendar views', async () => {
+  const calls = [];
+  const result = await readPunchRecordsApi(async command => {
+    calls.push(command);
+    const data = legacy('P', { ExceptionDate: firstDate, ModifiedPunchTime: '09:00' });
+    data.data.formDetail.WorkItemId = 'P|1';
+    return data;
+  }, [head('P', firstDate, { workItemId: 'P|1' })], { dates: [firstDate], forDisplay: true });
+  assert.equal(calls[0].workItemId, 'P|1');
+  assert.equal(result.punchForms[0].workItemId, 'P|1');
+});

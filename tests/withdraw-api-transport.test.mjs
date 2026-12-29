@@ -195,3 +195,14 @@ test('detects an expired session while verifying the active detail without writi
   assert.equal(result.useOfficialPage, undefined);
   assert.deepEqual(site.mutations(), []);
 });
+
+test('compound personal workflow IDs still require an exact match during the withdrawal preview', async () => {
+  const workItemId = form.processId + '|1';
+  const preview = { ...command, form: { ...form, workItemId }, submit: false };
+  for (const WorkItemId of [workItemId, form.processId + '|2']) {
+    const site = fixture({ detail: { WorkItemId } });
+    const result = await site.call(preview);
+    assert.equal(result.ok, workItemId === WorkItemId);
+    assert.deepEqual(site.mutations(), []);
+  }
+});
