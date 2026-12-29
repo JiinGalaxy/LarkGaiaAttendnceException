@@ -14,7 +14,7 @@ AEOMS 是一款浏览器扩展，用于处理 WE-Time 考勤异常、请假、�
 
 ## 安装与连接
 
-如果公司已部署 AEOMS，请先到浏览器的扩展列表查看，避免重复安装。自行安装时，从下表选择一个下载包。固德威员工可直接用自己的飞书账号登录，无需填写企业代码和飞书应用 ID。
+请根据操作系统选择下表中的安装包。固德威员工可直接用自己的飞书账号登录，无需填写企业代码和飞书应用 ID。
 
 | 安装方式 | 下载 0.5.25 | 更新助手 |
 | --- | --- | --- |
@@ -59,24 +59,14 @@ shasum -a 256 ~/Downloads/LarkGaiaAttendnceException.zip
 
 ### 一体化安装
 
-一体化安装包包含更新助手，无需单独安装 Python。下图为操作示意，按钮名称和位置可能随系统版本变化。
+一体化安装包已包含更新助手，无需单独安装 Python。
 
 #### Windows 安装
 
 1. 下载 [AEOMS-Setup.exe][windows-setup]，按[校验清单][checksums]核对文件后双击打开。如果直接进入安装向导，跳到第 3 步。
 2. 如果 [SmartScreen](https://learn.microsoft.com/zh-cn/windows/apps/package-and-deploy/smartscreen-reputation) 提示「Windows 已保护你的电脑」，点「更多信息」。检查应用名是否为 `AEOMS-Setup.exe`。如果系统仅提示应用未被识别，且已确认来源可信、公司允许安装，可点「仍要运行」。没有该按钮时请联系 IT。
 3. 选择一个有写入权限的本机目录，例如 `D:\AEOMS`，按向导完成安装。重装时建议沿用原位置。
-4. 在「选择浏览器」勾选 Microsoft Edge、Google Chrome 或两者。需要粘贴路径时，勾选「需要手动加载时，将扩展目录复制到剪贴板」，然后点「安装」。
-5. 查看向导显示的每个浏览器的处理方式。若提示已检测到公司策略，等待浏览器自动安装。若提示已打开扩展管理页，请按[加载扩展](#在浏览器中加载扩展)的步骤选择 `Extension` 文件夹，例如 `D:\AEOMS\Extension`。两种方式可以同时使用，详见[公司部署说明](#windows-浏览器选择与公司部署)。
-
-![Windows 0.5.25 操作示意图。勾选要打开的浏览器后，根据每个浏览器的提示完成安装](docs/images/windows-browser-choice.svg)
-
-<details>
-<summary>查看 SmartScreen 提示和 0.5.17 旧版向导</summary>
-
-![左侧为 SmartScreen 提示，右侧的两个浏览器按钮仅适用于旧版](docs/images/install-windows.png)
-
-</details>
+4. 安装完成后，在浏览器的扩展菜单中打开 AEOMS，按提示完成[飞书认证](#飞书认证)。如果找不到 AEOMS，请按[加载扩展](#在浏览器中加载扩展)的步骤选择安装目录下的 `Extension` 文件夹，例如 `D:\AEOMS\Extension`。
 
 已经关掉安装向导？使用默认位置时，按 `Win + R`，输入 `%LOCALAPPDATA%\AEOMS\Extension` 并按回车。自选位置时，打开安装目录下的 `Extension` 文件夹。能看到 `manifest.json` 就可以直接加载，桌面快捷方式在首次加载后生效。
 
@@ -355,7 +345,7 @@ shasum -a 256 ~/Downloads/LarkGaiaAttendnceException.zip
 
 插件通过飞书 SSO 登录，继续使用 WE-Time 管理的会话。计假时数、余额和审批规则由 WE-Time 校验。只有在发出提交请求前确认直连接口不可用时，工作台才会通过官方页面继续填写。提交结果不明时，工作台查询官方单据，避免重复提交。撤销结果以官方记录为准。
 
-Windows 新向导已通过编译和模拟测试。浏览器实际启动、公司策略下发、Windows 首次加载与授权，以及 Intel Mac 的安装仍待实机验证。
+Windows 新向导已通过编译和模拟测试。Windows 上的浏览器启动、首次加载和授权，以及 Intel Mac 上的安装仍待实机验证。
 
 从本项目根目录运行 `node --test tests/*.test.mjs`。测试覆盖认证回跳、异常匹配、请假和补卡的提交与回查、撤销定位及逐条审批。
 
@@ -368,8 +358,6 @@ Mac 用户如果看到位置核对或迁移提示，按 [Mac 旧版迁移](#mac-
 Windows 和 macOS 用户[授权连接更新助手](#4-在工作台启用一键更新)后，点版本号即可下载新版、验证签名、解压替换原目录并重载。请等当前请假、补卡或审批操作完成后再更新。
 
 **手动更新**　下载并解压[一体化 ZIP][extension-zip]。先备份原插件目录，再将新包 **AEOMS/Extension 里面的文件**复制到浏览器原来加载的目录，替换同名文件。确认原目录可直接看到 `manifest.json`，再到扩展管理页点「重新加载」。不要把外层 AEOMS 或 Updater 复制进插件目录。保持原路径和浏览器配置文件，可保留连接设置。
-
-组织管理版可使用同一签名的 CRX 更新。若组织允许自托管，请将 CRX 和更新清单部署到企业 HTTPS 服务器，为 CRX 设置 `Content-Type: application/x-chrome-extension`，并将清单里的 `codebase` 指向该服务器。管理员可通过 Edge 组织策略指定更新清单地址。浏览器已准备好新版且工作台空闲时，点版本号可重新加载扩展。签名版和解压版的扩展 ID 可能不同。更换版本后，若原先用的是自定义连接，请先核对「连接设置」。[Microsoft 自托管指南](https://learn.microsoft.com/en-us/microsoft-edge/extensions/update/auto-update)
 
 版本检查只读取 GitHub 上的公开版本号，不上传飞书登录信息、租户配置或考勤数据。
 
@@ -504,35 +492,6 @@ Windows 和 macOS 用户[授权连接更新助手](#4-在工作台启用一键�
 **0.5.17 和 0.5.18 下载包**
 
 使用旧版一体化安装包时，可以在右上角「连接设置」中点「启用一键更新」并允许连接。点「返回工作台」，再点击版本号升级。如果刚刚允许后提示无法连接助手，先关闭工作台，重新打开后再试。仍无法连接时，运行新版一体化安装包，选择原安装目录。
-
-### Windows 浏览器选择与公司部署
-
-下面是 [Windows 安装](#windows-安装)的两种流程。
-
-在「选择浏览器」勾选 Microsoft Edge、Google Chrome 或两者。需要手动加载时，可以勾选「将扩展目录复制到剪贴板」。点击「安装」后，向导会自动打开检测到的所选浏览器，并为它们分别创建桌面快捷方式。
-
-```mermaid
-flowchart TD
-    A["勾选 Edge、Chrome 或两者"] --> B["安装并分别检查所选浏览器"]
-    B --> C["已检测到公司自动安装策略"]
-    B --> D["普通电脑或未配置自动安装"]
-    C --> E["浏览器按策略安装并更新"]
-    D --> F["自动打开扩展管理页"]
-    F --> G["首次加载 Extension 文件夹"]
-    E --> H["打开 AEOMS，完成飞书认证"]
-    G --> H
-```
-
-- **公司已部署**　浏览器负责下载签名的 CRX。看到 AEOMS 已启用即可打开工作台，不要再加载本地文件夹。若扩展没有出现，先确认浏览器策略是否生效，再联系 IT。
-- **本地加载**　按[浏览器加载步骤](#在浏览器中加载扩展)选择 `Extension` 文件夹。第一次需要在每个浏览器里各加载一次。更新助手只为这次选择的本地浏览器注册，不会移除原有注册。
-- **未检测到浏览器**　如果使用了非标准浏览器安装位置，请按向导显示的地址手动打开扩展管理页。
-
-#### IT 部署前检查
-
-1. 请先确认设备符合 [Edge](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/extensionsettings) 和 [Chrome](https://support.google.com/chrome/a/answer/7532015?hl=en) 对商店外扩展自动安装的管理要求。公司电脑也可能未加入域。向导只读取本机的策略，不会修改浏览器策略或关闭安全防护。
-2. 在测试组中，将[配置示例](docs/windows-extension-settings.json)里的 AEOMS 条目合并到目标浏览器的 `ExtensionSettings`，保留其他扩展规则。示例用 `normal_installed` 自动安装，用户可以停用。浏览器策略本身决定分发范围，安装向导中的勾选只控制本机操作。
-3. 检查 `edge://policy` 或 `chrome://policy`。确保策略已生效，能访问[更新清单](https://raw.githubusercontent.com/JiinGalaxy/LarkGaiaAttendnceException/main/releases/update.xml)及其中的 CRX 地址。向导识别 Windows 注册表中该扩展 ID 和项目更新地址相符的 `ExtensionSettings` 条目。只通过云端或其他策略下发时，请先检查扩展是否已启用，以免重复加载。
-4. 确认自动安装的 ID 为 `dbaccgmhojkcancefkckagmhpkgemiod`，可以登录工作台。此 ID 来自发行签名，不适用于解压版。0.5.25 的 CRX 已包含审批记录修复，请勿向受管目录复制旧补丁。
 
 ### 维护者发布
 
