@@ -1,0 +1,77 @@
+name: Publish AEOMS
+on:
+  push:
+    branches: [main, 'ci/aeoms-publish-*']
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Distinguish source-only pushes from published updates
+        run: |
+          set -euo pipefail
+          git init -q
+          git fetch -q --depth=1 --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD -- manifest.json releases
+          source_version=$(jq -er .version manifest.json)
+          published=$(jq -er .version releases/version.json)
+          managed=$(python3 -c 'import xml.etree.ElementTree as ET; print(ET.parse("releases/update.xml").find(".//{*}updatecheck").attrib["version"])')
+          test "$managed" = "$published"
+          if [[ "$source_version" != "$published" ]]; then
+            echo "::warning::Only source v$source_version is on main. Installed clients still see v$published. A separate verified release is required."
+          fi
+  release:
+    if: github.repository == 'JiinGalaxy/LarkGaiaAttendnceException' && startsWith(github.ref, 'refs/heads/ci/aeoms-publish-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+    concurrency: aeoms-release
+    steps:
+      - name: Match the staged files with the signed extension and tagged main revision
+        run: |
+          set -euo pipefail
+          git init -q
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch --depth=2 --no-tags origin refs/heads/main:refs/remotes/origin/main "refs/heads/$GITHUB_REF_NAME:refs/remotes/origin/stage"
+          test "$(git rev-parse origin/stage)" = "$GITHUB_SHA"
+          test "$(git rev-parse "$GITHUB_SHA^")" = "$(git rev-parse origin/main)"
+          git checkout -q --detach origin/main
+          git diff --exit-code HEAD "$GITHUB_SHA" -- . ':(exclude)release-stage'
+          git restore --source="$GITHUB_SHA" --worktree -- release-stage
+          version=$(python3 -B tools/release_feed.py release-stage)
+          [[ "$GITHUB_REF_NAME" == "ci/aeoms-publish-$version-"* ]]
+          tag="v$version"
+          git fetch --depth=1 --no-tags origin "refs/tags/$tag:refs/tags/$tag"
+          test "$(git rev-parse "refs/tags/$tag^{commit}")" = "$(git rev-parse HEAD)"
+          echo "tag=$tag" >> "$GITHUB_ENV"
+      - name: Publish once as Latest, never replace existing files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: release-stage
+        run: |
+          set -euo pipefail
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --latest \
+              --title "AEOMS ${tag#v}" --notes-file notes.md \
+              AEOMS-Setup.exe AEOMS-Setup.pkg AEOMS-Migrate.pkg AEOMS-local-updater.zip \
+              LarkGaiaAttendnceException.crx LarkGaiaAttendnceException.zip SHA256SUMS.txt update.xml version.json
+          fi
+      - name: Verify every public download and advance both feeds together
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if python3 -B tools/release_feed.py release-stage --sync; then break; fi
+            if [[ "$attempt" == 3 ]]; then exit 1; fi
+            sleep 15
+          done
+          git add -- releases/version.json releases/update.xml
+          git diff --cached --quiet && exit 0
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "Point verified AEOMS update feeds at $tag"
+          gh auth setup-git
+          git push origin HEAD:refs/heads/main

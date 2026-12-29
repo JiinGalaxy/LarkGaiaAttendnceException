@@ -191,6 +191,9 @@ def build(dist, cache, signing, *, unsigned_release=False):
         for module in (*MODULES, 'aeoms_setup.py'):
             shutil.copy2(TOOLS / module, payload / 'tools')
         shutil.copy2(crx, staged)
+        if unsigned_release or signing:
+            for name in ('version.json', 'update.xml'):
+                shutil.copy2(dist / name, staged)
         with ZipFile(staged / 'AEOMS-local-updater.zip', 'w', compression=8) as archive:
             for module in MODULES:
                 archive.write(TOOLS / module, 'tools/' + module)

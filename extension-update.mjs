@@ -101,11 +101,13 @@ export function availableUpdate(installed, published) {
   return null;
 }
 
-async function readPublishedVersion(request) {
-  const response = await request(RELEASE_MANIFEST, {
+async function readPublishedVersion(request, manual = false) {
+  // Only interactive checks bypass the five-minute cache on the public raw feed.
+  const url = manual ? RELEASE_MANIFEST + '?check=' + Date.now() : RELEASE_MANIFEST;
+  const response = await request(url, {
     credentials: "omit",
     redirect: "error",
-    cache: "no-cache",
+    cache: manual ? "no-store" : "no-cache",
     referrerPolicy: "no-referrer",
     signal: AbortSignal.timeout(6000),
   });
@@ -271,13 +273,19 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
     return false;
   }
 
-  function checkFeed() {
-    feedCheck ??= readPublishedVersion(request).then(published => {
+  function checkFeed(manual = false) {
+    if (feedCheck && !manual) return feedCheck;
+    // A click supersedes a pending background read, including its cleanup.
+    const current = readPublishedVersion(request, manual).then(published => {
+      if (feedCheck !== current) return false;
       publishedRelease = availableUpdate(installed, published);
       badge();
       return true;
-    }, () => false).finally(() => { feedCheck = undefined; });
-    return feedCheck;
+    }, () => false).finally(() => {
+      if (feedCheck === current) feedCheck = undefined;
+    });
+    feedCheck = current;
+    return current;
   }
 
   function setBrowserReady(details) {
@@ -297,7 +305,7 @@ export function mountExtensionUpdate({ button, status, reloadWhenIdle,
     try {
       if (platform && !await authorizeLocalUpdate()) return;
       showStatus('正在检查更新…');
-      const checked = browserReady || await checkFeed();
+      const checked = browserReady || await checkFeed(true);
       if (!await checkMacLocation(checked && publishedRelease ? publishedRelease.version : installed, false)) return;
       if (!checked && !browserReady) {
         showStatus('暂时无法检查更新，请重试。');

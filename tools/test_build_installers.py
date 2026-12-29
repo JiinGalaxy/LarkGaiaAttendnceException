@@ -22,6 +22,7 @@ class InstallerBuildTests(unittest.TestCase):
         self.manifest = (builders.TOOLS.parent / 'manifest.json').read_bytes()
         self.version = json.loads(self.manifest)['version']
         (self.dist / 'version.json').write_text(json.dumps({'version': self.version}))
+        (self.dist / 'update.xml').write_bytes(b'<gupdate/>')
         (self.dist / (PROJECT + '.crx')).write_bytes(b'signed fixture')
         self.archive = self.dist / (PROJECT + '.zip')
         with ZipFile(self.archive, 'w') as archive:
@@ -83,6 +84,8 @@ class InstallerBuildTests(unittest.TestCase):
         self.assertEqual((test / 'AEOMS-Setup.exe').read_bytes(), b'test-only')
         self.assertEqual((release / 'AEOMS-Setup.exe').read_bytes(), b'windows')
         self.assertIn('AEOMS-Migrate.pkg', ASSETS)
+        for name in ('version.json', 'update.xml'):
+            self.assertEqual((release / name).read_bytes(), (self.dist / name).read_bytes())
         self.assertEqual((release / 'SHA256SUMS.txt').read_text().splitlines(),
                          [f'{digest(release / name)}  {name}' for name in ASSETS])
         with ZipFile(release / (PROJECT + '.zip')) as archive:

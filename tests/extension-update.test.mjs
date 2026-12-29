@@ -584,3 +584,43 @@ test('network, HTTP and JSON failures do not interrupt attendance work', async (
   assert.equal(await checkForUpdate('0.5.0', async () => ({ ok: false })), null);
   assert.equal(await checkForUpdate('0.5.0', async () => ({ ok: true, json: async () => { throw Error('malformed'); } })), null);
 });
+
+test('a version click bypasses cached feeds without changing host or sending credentials', async t => {
+  const requests = [];
+  const { button, tabsOpened } = mountBadge(t, {
+    async request(url, options) {
+      requests.push([url, options]);
+      return { ok: true, json: async () => ({ version: url === RELEASE_MANIFEST ? '0.5.2' : '0.5.3' }) };
+    },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  await button.click();
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0][0], RELEASE_MANIFEST);
+  const [url, options] = requests[1];
+  assert.equal(url.split('?')[0], RELEASE_MANIFEST);
+  assert.match(new URL(url).search, /^\?check=\d+$/);
+  assert.equal(options.cache, 'no-store');
+  assert.equal(options.credentials, 'omit');
+  assert.equal(options.referrerPolicy, 'no-referrer');
+  assert.equal(options.redirect, 'error');
+  assert.deepEqual(tabsOpened, [nextZip]);
+});
+
+test('a late background response cannot replace a manual check or start a second update', async t => {
+  const background = Promise.withResolvers();
+  const response = version => ({ ok: true, json: async () => ({ version }) });
+  let calls = 0;
+  const { button, tabsOpened } = mountBadge(t, {
+    request: async () => ++calls === 1 ? background.promise : response('0.5.3'),
+  });
+  const manual = button.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls, 2);
+  assert.deepEqual(tabsOpened, [nextZip]);
+  background.resolve(response('0.5.2'));
+  await manual;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(button.dataset.updateAvailable, 'true');
+  assert.deepEqual(tabsOpened, [nextZip]);
+});

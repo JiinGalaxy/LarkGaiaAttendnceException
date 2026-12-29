@@ -17,7 +17,7 @@
   <rect x="44" y="95" width="482" height="63" rx="9" fill="#101e31"/>
   <text class="white" x="67" y="133">AEOMS</text>
   <rect x="149" y="108" width="101" height="37" rx="7" fill="#113456" stroke="#8bddff" stroke-width="2"/>
-  <text class="mono" x="163" y="133" style="fill:#bcf5ff">v0.5.24</text>
+  <text class="mono" x="163" y="133" style="fill:#bcf5ff">v0.5.25</text>
   <text class="white" x="305" y="133">异常处理　　 我的审核</text>
   <text x="44" y="198">旧助手无法判断位置时，点「查看加载位置」。</text>
   <text class="small" x="44" y="229">在扩展详情中核对个人文件夹下的路径</text>

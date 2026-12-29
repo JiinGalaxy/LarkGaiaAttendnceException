@@ -8,6 +8,7 @@ AEOMS 是一款浏览器扩展，用于处理 WE-Time 考勤异常、请假、�
 
 [下载与安装](#安装与连接) · [Windows 安装](#windows-安装) · [macOS 安装](#macos-安装) · [ZIP 备用安装](#zip-备用安装) · [在浏览器中加载扩展](#在浏览器中加载扩展) · [设置一键更新](#4-在工作台启用一键更新)
 
+- 点击版本号时，工作台会重新读取更新清单。即使后台正在检查，稍后返回的旧结果也不会覆盖这次手动检查。
 - 修复请假单、补卡单显示「暂未获取」的问题。AEOMS 会分别读取两种单据的审批记录，识别带步骤编号的申请，显示 WE-Time 标为「审批中」的人员。
 - 一键更新后，工作台会自动核对更新助手和插件版本。只要安装目录没变、授权仍有效，就不用再去「连接设置」启用助手。
 
@@ -15,27 +16,27 @@ AEOMS 是一款浏览器扩展，用于处理 WE-Time 考勤异常、请假、�
 
 如果公司已部署 AEOMS，请先到浏览器的扩展列表查看，避免重复安装。自行安装时，从下表选择一个下载包。固德威员工可直接用自己的飞书账号登录，无需填写企业代码和飞书应用 ID。
 
-| 安装方式 | 下载 0.5.24 | 更新助手 |
+| 安装方式 | 下载 0.5.25 | 更新助手 |
 | --- | --- | --- |
 | [Windows x64](#windows-安装) | [AEOMS-Setup.exe][windows-setup] | 已包含，支持 Edge 和 Chrome |
 | [macOS（Apple 芯片和 Intel）](#macos-安装) | [AEOMS-Setup.pkg][mac-setup] | 已包含，支持 Edge 和 Chrome |
 | [ZIP 备用安装（两个系统通用）](#zip-备用安装) | [LarkGaiaAttendnceException.zip][extension-zip] | 自带助手，首次双击启用 |
 
-[windows-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.24/AEOMS-Setup.exe
+[windows-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.25/AEOMS-Setup.exe
 [history-patch]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.17/AEOMS-0.5.17-history-fix.zip
-[mac-migrate]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.24/AEOMS-Migrate.pkg
-[mac-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.24/AEOMS-Setup.pkg
-[extension-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.24/LarkGaiaAttendnceException.zip
-[updater-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.24/AEOMS-local-updater.zip
-[checksums]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.24/SHA256SUMS.txt
+[mac-migrate]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.25/AEOMS-Migrate.pkg
+[mac-setup]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.25/AEOMS-Setup.pkg
+[extension-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.25/LarkGaiaAttendnceException.zip
+[updater-zip]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.25/AEOMS-local-updater.zip
+[checksums]: https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/download/v0.5.25/SHA256SUMS.txt
 
 > [!IMPORTANT]
-> Windows 安装包尚未签名，macOS 安装包尚未取得 Apple Developer ID 签名和公证。请从[本项目的发行页](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/tag/v0.5.24)下载，核对文件后再打开。若校验不符、系统报告恶意软件或文件损坏，请停止安装并联系 IT。请勿关闭系统安全防护或绕过公司策略。
+> Windows 安装包尚未签名，macOS 安装包尚未取得 Apple Developer ID 签名和公证。请从[本项目的发行页](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/tag/v0.5.25)下载，核对文件后再打开。若校验不符、系统报告恶意软件或文件损坏，请停止安装并联系 IT。请勿关闭系统安全防护或绕过公司策略。
 
 <details>
 <summary>点击查看如何核对下载文件的 SHA-256</summary>
 
-下载 [0.5.24 校验清单][checksums]。Windows、macOS、迁移工具、扩展 ZIP、CRX 和更新助手共用这份清单。
+下载 [0.5.25 校验清单][checksums]。Windows、macOS、迁移工具、扩展 ZIP、CRX 和更新助手共用这份清单。
 
 **Windows**　打开下载文件所在的文件夹，点击地址栏，输入 `powershell` 后按回车。根据下载的文件，运行下面对应的一行。
 
@@ -68,7 +69,7 @@ shasum -a 256 ~/Downloads/LarkGaiaAttendnceException.zip
 4. 在「选择浏览器」勾选 Microsoft Edge、Google Chrome 或两者。需要粘贴路径时，勾选「需要手动加载时，将扩展目录复制到剪贴板」，然后点「安装」。
 5. 查看向导显示的每个浏览器的处理方式。若提示已检测到公司策略，等待浏览器自动安装。若提示已打开扩展管理页，请按[加载扩展](#在浏览器中加载扩展)的步骤选择 `Extension` 文件夹，例如 `D:\AEOMS\Extension`。两种方式可以同时使用，详见[公司部署说明](#windows-浏览器选择与公司部署)。
 
-![Windows 0.5.24 操作示意图。勾选要打开的浏览器后，根据每个浏览器的提示完成安装](docs/images/windows-browser-choice.svg)
+![Windows 0.5.25 操作示意图。勾选要打开的浏览器后，根据每个浏览器的提示完成安装](docs/images/windows-browser-choice.svg)
 
 <details>
 <summary>查看 SmartScreen 提示和 0.5.17 旧版向导</summary>
@@ -81,7 +82,7 @@ shasum -a 256 ~/Downloads/LarkGaiaAttendnceException.zip
 
 #### Windows 审批记录补丁
 
-建议直接升级到 0.5.24。如果必须保留 0.5.17，可按下方说明安装旧版补丁。请勿将旧补丁覆盖到新版。
+建议直接升级到 0.5.25。如果必须保留 0.5.17，可按下方说明安装旧版补丁。请勿将旧补丁覆盖到新版。
 
 <details>
 <summary>仅供 0.5.17 用户使用</summary>
@@ -479,7 +480,7 @@ Windows 和 macOS 用户[授权连接更新助手](#4-在工作台启用一键�
 - **找不到 `python3` 或版本过低**。请先[安装 macOS 版 Python](https://www.python.org/downloads/macos/)，重新打开「终端」后再检查版本。
 - **目录与浏览器显示的扩展 ID 不一致**。按第 2 步用「访达」复制完整路径，再核对同一张卡片上的 ID。请勿直接拖入文件夹，终端可能给空格加上额外的反斜杠。
 
-0.5.24 的独立更新助手会同时注册 Edge 和 Chrome 稳定版。若只为 Edge Beta、Dev 或 Canary 安装，在 `python3` 那一行的末尾分别加上 ` --channel beta`、` --channel dev` 或 ` --channel canary`，保留最后一行的右括号。
+0.5.25 的独立更新助手会同时注册 Edge 和 Chrome 稳定版。若只为 Edge Beta、Dev 或 Canary 安装，在 `python3` 那一行的末尾分别加上 ` --channel beta`、` --channel dev` 或 ` --channel canary`，保留最后一行的右括号。
 
 </details>
 
@@ -492,6 +493,8 @@ Windows 和 macOS 用户[授权连接更新助手](#4-在工作台启用一键�
 3. 取消授权后不会下载或安装。再次点击版本号即可重试。若提示无法连接助手，请检查是否已安装助手并绑定当前扩展。发现新版时也可点「手动下载 ZIP」。
 
 ![一键更新操作示意。点击版本号，在浏览器弹窗中允许与本机应用通信，助手自动升级。](docs/images/update-permission.svg)
+
+工作台只提示已正式发布并通过校验的版本。若 [GitHub 最新发行页](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/latest)有新版，但旧版工作台仍显示「当前已是最新版本」，请稍等几分钟，重新打开工作台再点版本号。若提示「暂时无法检查更新」，请检查网络后重试。
 
 从 0.5.25 起，工作台重载后会自动连接更新助手。看到「更新助手已连接到 v…」就完成了，不用再打开「连接设置」。如果工作台没有自动打开，从扩展菜单重新打开 AEOMS 即可。
 
@@ -529,7 +532,7 @@ flowchart TD
 1. 请先确认设备符合 [Edge](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-policies/extensionsettings) 和 [Chrome](https://support.google.com/chrome/a/answer/7532015?hl=en) 对商店外扩展自动安装的管理要求。公司电脑也可能未加入域。向导只读取本机的策略，不会修改浏览器策略或关闭安全防护。
 2. 在测试组中，将[配置示例](docs/windows-extension-settings.json)里的 AEOMS 条目合并到目标浏览器的 `ExtensionSettings`，保留其他扩展规则。示例用 `normal_installed` 自动安装，用户可以停用。浏览器策略本身决定分发范围，安装向导中的勾选只控制本机操作。
 3. 检查 `edge://policy` 或 `chrome://policy`。确保策略已生效，能访问[更新清单](https://raw.githubusercontent.com/JiinGalaxy/LarkGaiaAttendnceException/main/releases/update.xml)及其中的 CRX 地址。向导识别 Windows 注册表中该扩展 ID 和项目更新地址相符的 `ExtensionSettings` 条目。只通过云端或其他策略下发时，请先检查扩展是否已启用，以免重复加载。
-4. 确认自动安装的 ID 为 `dbaccgmhojkcancefkckagmhpkgemiod`，可以登录工作台。此 ID 来自发行签名，不适用于解压版。0.5.24 的 CRX 已包含审批记录修复，请勿向受管目录复制旧补丁。
+4. 确认自动安装的 ID 为 `dbaccgmhojkcancefkckagmhpkgemiod`，可以登录工作台。此 ID 来自发行签名，不适用于解压版。0.5.25 的 CRX 已包含审批记录修复，请勿向受管目录复制旧补丁。
 
 ### 维护者发布
 
@@ -538,5 +541,7 @@ flowchart TD
 1. 修改 `manifest.json` 的 `version` 和 `version_name`，再更新文首的 `## 本次更新（版本显示名）`。括号中填入完整的 `version_name`，下方用短横线列出本版改动。运行测试后提交。版本不符或缺少更新条目时，打包脚本会在签名前停止。
 2. 使用保存在仓库之外的同一把发行签名私钥运行 `python3 tools/package_release.py --signing-key /安全目录/发行签名.pem --output-dir dist --tag v版本号`。
 3. 本地测试运行 `python3 tools/build_installers.py --unsigned-test`，仅用于测试的 `dist/unsigned-test/` 不得发布。若决定发布未签名安装包，另行运行 `python3 tools/build_installers.py --unsigned-release`，在 `dist/unsigned-release/` 中运行 `shasum -a 256 -c SHA256SUMS.txt`，并在发行说明中注明签名和公证状态。如需正式签名，请改用[双端签名流程](docs/signing.md)。
-4. 在对应版本的 GitHub Release 上传本次发行目录中的 `AEOMS-Setup.exe`、`AEOMS-Setup.pkg`、`AEOMS-Migrate.pkg`、校验清单、一体化 ZIP、CRX 和 `AEOMS-local-updater.zip`。只发布安装包构建目录的一体化 ZIP，勿上传 dist 根目录中用于核对 CRX 的纯插件 ZIP。旧版专用的更新助手 ZIP 应保留 `tools/` 目录及安装脚本、校验模块和打包模块。**Release label 选 Latest，保持 Pre-release 未选中**。如果页面只提供 None 和 Pre-release，选 None 并勾选「Set as the latest release」。即使插件的显示版本带有 beta，也按此规则发布。
-5. 发布后打开 [Latest](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/latest)，确认跳转到本次标签，并在[最新发行信息](https://api.github.com/repos/JiinGalaxy/LarkGaiaAttendnceException/releases/latest)中核对 `prerelease` 为 `false`。下载附件并核对校验值后，检查 README 文首的版本号以及 `[extension-zip]`、`[updater-zip]` 两个最新版本下载地址，再将 `version.json` 和 `update.xml` 更新到主分支的 `releases/` 目录。请勿把签名私钥、个人登录信息或真实考勤数据提交到 GitHub。
+4. 将文首的下载地址和校验清单指向本次标签。运行 `python3 -B tools/release_feed.py dist/unsigned-release`，确认安装包、一体化 ZIP、签名 CRX、源码和两份更新清单一致。不要上传 `dist/` 根目录里的纯插件 ZIP。签名私钥、登录信息和真实考勤数据不得提交到 GitHub。
+5. **推送源码不会发布新版。** 确认可以发布后，把源码提交推送到 `main`，为同一提交推送 `v版本号` 标签。在仓库根目录运行 `bash tools/stage_release.sh --publish dist/unsigned-release /发行说明路径/notes.md`。这会把九个附件和公开发行说明推送到临时分支，触发 [Publish AEOMS](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/actions/workflows/publish-aeoms.yml)。正式签名包请将命令中的目录换成已完成双端签名和校验的发行目录。
+6. 工作流会发布为 **Latest**。即使显示名带有 beta，也不要选 Pre-release。工作流会核对 [Latest](https://github.com/JiinGalaxy/LarkGaiaAttendnceException/releases/latest) 的跳转、[最新发行信息](https://api.github.com/repos/JiinGalaxy/LarkGaiaAttendnceException/releases/latest) 的 `prerelease: false` 和九个附件的实际下载内容。全部通过后，工作流才会把 `releases/version.json` 和 `releases/update.xml` 一起提交到主分支。
+7. 如果发行页已有新版但同步失败，先检查工作流日志。网络恢复后可重跑工作流，已有附件不会被覆盖。也可在对应源码目录运行 `python3 -B tools/release_feed.py dist/unsigned-release --sync`。核验通过后，只提交并推送两份清单。最后用旧版确认能检测到新版本，检查 README 插图和下载链接，再删除本次发布的临时分支。
